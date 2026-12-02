@@ -197,7 +197,7 @@ enums:
     property: rentalType
   TermType:
     property: termType
-    values: [on-demand, reserved, private-cloud]
+    values: [on-demand, reserved, private-cloud, spot]
   RentalStatus:
     property: status
     values: [Failed, Pending, Rebooting, Running, Terminated, Terminating, Unknown]
@@ -209,7 +209,7 @@ unions:
   RentalTerm:
     property: currentTerm
     discriminator: termType
-    variants: [OnDemandTerm, ReservedTerm, PrivateCloudTerm]
+    variants: [OnDemandTerm, ReservedTerm, PrivateCloudTerm, SpotTerm]
   RentalOption:
     schema: RentalOption
     discriminator: machineType

@@ -51,6 +51,7 @@
         "cpuModel": "sample",
         "gpuCount": 7,
         "ramGb": 7,
+        "scratchMountPath": null,
         "storageGb": 7,
         "vcpuCount": null
       }
@@ -66,9 +67,12 @@
     "region": "sample",
     "rentalId": "sample",
     "rentalType": "bare-metal",
+    "spotInterruption": null,
+    "spotNoticeSeconds": null,
     "sshEndpoints": [
       {
         "host": "sample",
+        "hostname": null,
         "port": 7,
         "user": "sample"
       }
