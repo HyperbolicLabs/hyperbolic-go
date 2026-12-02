@@ -11,6 +11,10 @@
     "reserved": {
       "costPerHourCents": 7,
       "count": 7
+    },
+    "spot": {
+      "costPerHourCents": 7,
+      "count": 7
     }
   },
   "costPerHourCents": 7,

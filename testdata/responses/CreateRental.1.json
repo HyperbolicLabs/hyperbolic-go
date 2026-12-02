@@ -53,6 +53,7 @@
       "cpuModel": "sample",
       "gpuCount": 7,
       "ramGb": 7,
+      "scratchMountPath": "sample",
       "storageGb": 7,
       "vcpuCount": 7.5
     }
@@ -82,9 +83,11 @@
   "region": "sample",
   "rentalId": "sample",
   "rentalType": "virtual-machine",
+  "spotNoticeSeconds": 7,
   "sshEndpoints": [
     {
       "host": "sample",
+      "hostname": "sample",
       "port": 7,
       "user": "sample"
     }
