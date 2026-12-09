@@ -1,5 +1,5 @@
 ## Tool versions. Bump them here, and CI reads the same versions.
-GOLANGCI_LINT_VERSION ?= v2.15.0
+GOLANGCI_LINT_VERSION ?= v2.16.0
 GOVULNCHECK_VERSION ?= v1.10.0
 
 # The published spec the SDK is generated from.
