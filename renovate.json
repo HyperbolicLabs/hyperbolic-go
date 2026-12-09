@@ -6,6 +6,7 @@
     ":semanticCommitTypeAll(chore)"
   ],
   "postUpdateOptions": ["gomodTidy"],
+  "platformAutomerge": false,
   "labels": ["dependencies"],
   "packageRules": [
     {
@@ -16,17 +17,25 @@
     {
       "matchFileNames": ["internal/tools/go.mod"],
       "groupName": "tools"
+    },
+    {
+      "description": "The Makefile and CI pin golangci-lint through two managers. One group keeps them in one pull request.",
+      "matchPackageNames": ["golangci/golangci-lint", "github.com/golangci/golangci-lint/v2"],
+      "groupName": "golangci-lint"
+    },
+    {
+      "description": "Renovate merges non-major updates itself once CI passes and the release is three days old. Major updates wait for review.",
+      "matchUpdateTypes": ["minor", "patch", "digest", "pin", "pinDigest"],
+      "automerge": true,
+      "minimumReleaseAge": "3 days"
     }
   ],
   "customManagers": [
     {
-      "description": "Tool versions pinned in the Makefile and the CI workflow.",
+      "description": "The golangci-lint version in the Makefile. The github-actions manager updates the CI copy.",
       "customType": "regex",
-      "managerFilePatterns": ["/(^|/)Makefile$/", "/^\\.github/workflows/.+\\.ya?ml$/"],
-      "matchStrings": [
-        "GOLANGCI_LINT_VERSION \\?= (?<currentValue>v[0-9.]+)",
-        "version: (?<currentValue>v[0-9.]+) # keep in sync with GOLANGCI_LINT_VERSION"
-      ],
+      "managerFilePatterns": ["/(^|/)Makefile$/"],
+      "matchStrings": ["GOLANGCI_LINT_VERSION \\?= (?<currentValue>v[0-9.]+)"],
       "depNameTemplate": "github.com/golangci/golangci-lint/v2",
       "datasourceTemplate": "go"
     },
