@@ -28,6 +28,14 @@ limitations under the License.
 // API. When the two disagree, the live API wins and this package should be
 // fixed.
 //
+// It also models managed Kubernetes clusters: GPU offers, control-plane
+// classes, and a cluster's create, bring-up, kubeconfig, rename, scale and
+// delete. Those operations are not published yet, so this part follows their
+// proposal in HyperbolicLabs/hyperbolic-monorepo#2208 rather than the live
+// API. A cluster moves along as it is read with GetCluster, and
+// SetClusterReadyAfter, SetClusterPhase, SetClusterTeardownAfter and
+// FinishClusterDeletion control how.
+//
 // A typical test injects a failure and checks what the caller does with it.
 // Here a create fails after the server has already created the rental:
 //
@@ -141,6 +149,8 @@ type Server struct {
 	pageSize   int
 	faults     []*Fault
 	requests   map[string]int
+	// kube holds the managed Kubernetes clusters and their catalog.
+	kube kubeState
 }
 
 // NewServer starts a fake API with a small default set of rental options and
@@ -158,6 +168,7 @@ func NewServer(tb testing.TB) *Server {
 
 		nextKeyID:  1,
 		rentalKeys: map[string][]int{},
+		kube:       newKubeState(),
 	}
 	s.saveKeyLocked(DefaultSSHPublicKey, "default")
 	// Routes the spec does not have answer like the live API's 404.
