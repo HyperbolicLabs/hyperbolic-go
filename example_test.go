@@ -22,6 +22,10 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"slices"
+	"time"
+
+	"github.com/google/uuid"
 
 	hyperbolic "github.com/HyperbolicLabs/hyperbolic-go"
 )
@@ -126,4 +130,79 @@ func ExampleRentalsService_ListActiveAll() {
 		}
 		fmt.Println(r.RentalID, r.Status, r.GPUCount, r.GPUType)
 	}
+}
+
+// Launch a Kubernetes cluster with one node of the cheapest 8-GPU offer and
+// wait until it is Ready. The create is keyed by a request id, so a create
+// whose outcome is unknown is repeated with the same id and body instead of
+// launching a second cluster. The Kubernetes operations are not published
+// yet (HyperbolicLabs/hyperbolic-monorepo#2208).
+func ExampleKubernetesService_CreateCluster() {
+	ctx := context.Background()
+	client, err := hyperbolic.NewClient(os.Getenv("HYPERBOLIC_API_KEY"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	class, err := client.Kubernetes.DefaultControlPlaneClass(ctx)
+	if err != nil {
+		log.Fatal(err)
+	}
+	offers, err := client.Kubernetes.GPUOffers(ctx) // cheapest first
+	if err != nil {
+		log.Fatal(err)
+	}
+	i := slices.IndexFunc(offers, func(o hyperbolic.KubernetesGPUOffer) bool { return o.InStock >= o.GpusPerNode })
+	if i < 0 {
+		log.Fatal("no GPU offer in stock")
+	}
+	offer := offers[i]
+
+	params := hyperbolic.CreateKubernetesClusterParams{
+		RequestID:         uuid.New(), // once per cluster: keep it to retry the create
+		Name:              "train-run-42",
+		ControlPlaneClass: class.Metadata.Name,
+	}
+	params.Pool.Name = "workers"
+	params.Pool.NodeCount = 1
+	params.Pool.GPU.Class = offer.GPUClass
+	params.Pool.GPU.Count = offer.GpusPerNode
+	params.Pool.Region = hyperbolic.Ptr(offer.Region)
+
+	// The client already retries a create that failed in transit. Repeating
+	// it with the same params is always safe.
+	created, err := client.Kubernetes.CreateCluster(ctx, params)
+	if err != nil {
+		log.Fatal(err)
+	}
+	name := created.Metadata.Name
+
+	// The API has no webhooks: poll until the Ready condition is True.
+	isReady := func(c hyperbolic.KubernetesClusterCondition) bool { return c.Type == "Ready" && c.Status == "True" }
+	for {
+		cluster, err := client.Kubernetes.GetCluster(ctx, hyperbolic.GetKubernetesClusterParams{Name: name})
+		if err != nil {
+			log.Fatal(err)
+		}
+		status := cluster.Status
+		if status != nil && status.Conditions != nil && slices.ContainsFunc(*status.Conditions, isReady) {
+			break
+		}
+		if status != nil && status.Phase != nil && *status.Phase == "Failed" {
+			log.Fatal("the cluster failed to come up")
+		}
+		time.Sleep(30 * time.Second)
+	}
+
+	kc, err := client.Kubernetes.Kubeconfig(ctx, hyperbolic.GetKubernetesKubeconfigParams{Name: name})
+	if err != nil {
+		log.Fatal(err)
+	}
+	// Null until the control plane is up, which it is once the cluster is Ready.
+	config, err := kc.Kubeconfig.Get()
+	if err != nil {
+		log.Fatal("no kubeconfig yet")
+	}
+	fmt.Println("cluster", name, "is ready")
+	fmt.Print(config)
 }
