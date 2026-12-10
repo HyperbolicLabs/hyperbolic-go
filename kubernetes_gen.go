@@ -134,11 +134,11 @@ func (p GetKubernetesClusterParams) query() url.Values {
 // Kubeconfig calls GET /v2/kubernetes/clusters/kubeconfig: get a cluster's
 // kubeconfig.
 //
-// The kubeconfig for the cluster's Kubernetes API, as YAML text in
-// `kubeconfig`, which is `null` until the control plane is up. Depending on the
-// control-plane class it either signs you in through your browser (kubelogin)
-// or carries an administrator credential, so an API key needs `compute:write`
-// to read it.
+// The cluster's SSO kubeconfig, as YAML text in `kubeconfig`, which is `null`
+// until the control plane is up. It signs you in through your browser
+// (kubelogin) as yourself and carries no credential of its own. A control-plane
+// class without SSO has no downloadable kubeconfig, which is `412
+// PRECONDITION_FAILED`.
 func (s *KubernetesService) Kubeconfig(ctx context.Context, params GetKubernetesKubeconfigParams) (*KubernetesClusterKubeconfig, error) {
 	c := call{method: http.MethodGet, path: "/v2/kubernetes/clusters/kubeconfig", idempotent: true, query: params.query()}
 	var out KubernetesClusterKubeconfig

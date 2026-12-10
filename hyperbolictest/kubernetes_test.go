@@ -514,4 +514,14 @@ func TestKubernetesHostedControlPlane(t *testing.T) {
 	if cp := list[0].ControlPlaneNodes.MustGet(); cp.Ready != 0 || cp.Desired != 3 || !list[0].Ready {
 		t.Errorf("hosted control plane nodes = %+v, ready %v; want 0/3 and ready", cp, list[0].Ready)
 	}
+
+	// kamaji-hosted has no SSO, so the API hands out no kubeconfig for it.
+	_, err = c.Kubernetes.Kubeconfig(ctx, hyperbolic.GetKubernetesKubeconfigParams{Name: created.Metadata.Name})
+	if hyperbolic.StatusCode(err) != http.StatusPreconditionFailed || !hyperbolic.HasCode(err, hyperbolic.CodePreconditionFailed) {
+		t.Errorf("kubeconfig of a class without SSO: err = %v; want 412 %s", err, hyperbolic.CodePreconditionFailed)
+	}
+	s.SetKubernetesClassesWithoutSSO()
+	if _, ok := kubeconfig(ctx, t, c, created.Metadata.Name); !ok {
+		t.Error("with SSO on its class, a Running hosted cluster has no kubeconfig")
+	}
 }

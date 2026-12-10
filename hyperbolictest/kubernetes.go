@@ -167,6 +167,11 @@ type kubeState struct {
 	nextID        int64
 	readyAfter    int
 	teardownAfter int
+	// withoutSSO names the control-plane classes that have no SSO. The API
+	// hands out no kubeconfig for their clusters (412 PRECONDITION_FAILED):
+	// their only credential is the cluster's admin.conf, which stays internal.
+	// The public class schema does not say which classes these are.
+	withoutSSO map[string]bool
 }
 
 func newKubeState() kubeState {
@@ -178,6 +183,7 @@ func newKubeState() kubeState {
 		nextID:        1000,
 		readyAfter:    DefaultClusterReadyAfter,
 		teardownAfter: DefaultClusterTeardownAfter,
+		withoutSSO:    map[string]bool{"kamaji-hosted": true},
 	}
 }
 
@@ -293,6 +299,19 @@ func (s *Server) SetKubernetesGPUOffers(offers ...hyperbolic.KubernetesGPUOffer)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.kube.offers = append([]hyperbolic.KubernetesGPUOffer(nil), offers...)
+}
+
+// SetKubernetesClassesWithoutSSO replaces the set of control-plane classes
+// that have no SSO. Kubeconfig answers 412 PRECONDITION_FAILED for a cluster
+// of such a class, as the API does. By default the set is "kamaji-hosted",
+// matching staging.
+func (s *Server) SetKubernetesClassesWithoutSSO(names ...string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.kube.withoutSSO = map[string]bool{}
+	for _, n := range names {
+		s.kube.withoutSSO[n] = true
+	}
 }
 
 // SetKubernetesControlPlaneClasses replaces the control-plane classes. The
@@ -902,6 +921,11 @@ func (a *api) GetKubernetesKubeconfig(w http.ResponseWriter, r *http.Request, pa
 	c, ok := a.s.kube.clusters[params.Name]
 	if !ok {
 		writeClusterNotFound(w)
+		return
+	}
+	if a.s.kube.withoutSSO[c.classRef] {
+		writeError(w, http.StatusPreconditionFailed, hyperbolic.CodePreconditionFailed,
+			fmt.Sprintf("Control-plane class %q has no SSO, so it has no downloadable kubeconfig", c.classRef))
 		return
 	}
 	out := hyperbolic.KubernetesClusterKubeconfig{Kubeconfig: nullable.NewNullNullable[string]()}

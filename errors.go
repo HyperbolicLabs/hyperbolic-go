@@ -46,6 +46,10 @@ const (
 	// rental or node group no longer has, because it changed since it was
 	// read. Read it again before retrying.
 	CodeRentalChanged = "RENTAL_CHANGED"
+	// CodePreconditionFailed is returned (status 412) for the kubeconfig of a
+	// cluster whose control-plane class has no SSO: the API hands out only
+	// SSO kubeconfigs, never the cluster's administrator credential.
+	CodePreconditionFailed = "PRECONDITION_FAILED"
 	// The SSH key codes are documented by the spec. Saving a key the account
 	// already has, with the same type and body, returns
 	// SSH_PUBLIC_KEY_ALREADY_EXISTS. For deleting a key that a live rental
