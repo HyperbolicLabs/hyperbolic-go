@@ -186,6 +186,46 @@ services:
 # unions: a oneOf hoisted from `property` (or the method response `schema`),
 # with its variants named in order and a discriminator on the property that
 # tells them apart, which the spec does not declare yet.
+  Kubernetes:
+    doc: manages Kubernetes clusters backed by GPU node pools.
+    methods:
+      ListClusters:
+        operation: kubernetes-listClusters
+        id: ListKubernetesClusters
+      GetCluster:
+        operation: kubernetes-getCluster
+        id: GetKubernetesCluster
+      CreateCluster:
+        operation: kubernetes-createCluster
+        id: CreateKubernetesCluster
+        # Safe to repeat: a repeat with the same requestId and body returns the
+        # cluster the first request launched.
+        idempotent: true
+      DeleteCluster:
+        operation: kubernetes-deleteCluster
+        id: DeleteKubernetesCluster
+        idempotent: true
+      RenameCluster:
+        operation: kubernetes-renameCluster
+        id: RenameKubernetesCluster
+        idempotent: true
+      ScaleNodePool:
+        operation: kubernetes-scalePool
+        id: ScaleKubernetesNodePool
+        idempotent: true
+      Kubeconfig:
+        operation: kubernetes-getKubeconfig
+        id: GetKubernetesKubeconfig
+      GPUOffers:
+        operation: kubernetes-listGpuOffers
+        id: ListKubernetesGPUOffers
+      ControlPlaneClasses:
+        operation: kubernetes-listControlPlaneClasses
+        id: ListKubernetesControlPlaneClasses
+      DefaultControlPlaneClass:
+        operation: kubernetes-getDefaultControlPlaneClass
+        id: GetDefaultKubernetesControlPlaneClass
+
 enums:
   GPUFormFactor:
     property: gpuFormFactor

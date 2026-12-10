@@ -29,6 +29,9 @@ type Client struct {
 	// Balances reads the account's credit balance.
 	Balances *BalancesService
 
+	// Kubernetes manages Kubernetes clusters backed by GPU node pools.
+	Kubernetes *KubernetesService
+
 	// Rentals manages on-demand and reserved GPU rentals.
 	Rentals *RentalsService
 
@@ -47,6 +50,7 @@ func newClient(t *transport) *Client {
 		t:              t,
 		APIKeys:        &APIKeysService{t: t},
 		Balances:       &BalancesService{t: t},
+		Kubernetes:     &KubernetesService{t: t},
 		Rentals:        &RentalsService{t: t},
 		SSHKeys:        &SSHKeysService{t: t},
 		StorageVolumes: &StorageVolumesService{t: t},

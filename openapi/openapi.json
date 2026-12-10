@@ -72,6 +72,11 @@
       "description": "**Deprecated.** Manage bare metal rentals. These endpoints are still supported for now but are no longer preferred.",
       "x-group": "Bare Metal Rentals (Deprecated)",
       "x-deprecated": true
+    },
+    {
+      "name": "kubernetes",
+      "description": "Launch and manage Kubernetes clusters with GPU node groups",
+      "x-group": "Kubernetes"
     }
   ],
   "paths": {
@@ -9488,6 +9493,996 @@
           }
         }
       }
+    },
+    "/v2/kubernetes/clusters": {
+      "get": {
+        "operationId": "kubernetes-listClusters",
+        "summary": "List clusters",
+        "description": "Every managed cluster in the account that has not finished terminating, as a summary. Not paginated.",
+        "tags": [
+          "kubernetes"
+        ],
+        "security": [
+          {
+            "Authorization": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/KubernetesClusterSummary"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input data",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error.BAD_REQUEST"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authorization not provided",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error.UNAUTHORIZED"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient access",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error.FORBIDDEN"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error.NOT_FOUND"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error.INTERNAL_SERVER_ERROR"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "kubernetes-createCluster",
+        "summary": "Create a cluster",
+        "description": "Launch a managed Kubernetes cluster with one GPU node group, priced from `GET /v2/kubernetes/gpu-offers` and billed like a rental from the moment the cluster is Ready. The call is idempotent on `requestId`: when you can't tell whether a create went through, repeat it with the same `requestId` and body to get that launch back rather than a second cluster. The response is usually `Pending`; poll `GET /v2/kubernetes/clusters/cluster` until the `Ready` condition is `True`.",
+        "tags": [
+          "kubernetes"
+        ],
+        "security": [
+          {
+            "Authorization": []
+          }
+        ],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "requestId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                    "description": "A UUID you generate once per cluster you mean to launch. If the outcome of a request is unknown (a timeout or a 5xx), send it again with the same `requestId` and the same body: you get the cluster that request launched, never a second one. Reusing a `requestId` with a different body is a `CONFLICT`. Generate a new one after any other 4xx, or to launch another cluster."
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 63,
+                    "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$",
+                    "description": "The cluster's display name. The cluster's identifier (`metadata.name`) is assigned by the server."
+                  },
+                  "controlPlaneClass": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "A control-plane class name from `GET /v2/kubernetes/control-plane-classes`. `GET /v2/kubernetes/control-plane-classes/default` returns the recommended one."
+                  },
+                  "pool": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 63,
+                        "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$",
+                        "description": "A label for the node group within this request. The server assigns the node group's name and returns it in `spec.pools[].name`."
+                      },
+                      "nodeCount": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 64,
+                        "description": "Worker nodes. Each node is a whole machine."
+                      },
+                      "gpu": {
+                        "type": "object",
+                        "properties": {
+                          "class": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "The `gpuClass` of an offer from `GET /v2/kubernetes/gpu-offers`."
+                          },
+                          "count": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 8,
+                            "description": "GPUs per node. Must equal the offer's `gpusPerNode`."
+                          }
+                        },
+                        "required": [
+                          "class",
+                          "count"
+                        ]
+                      },
+                      "region": {
+                        "description": "The region of the offer to launch in. Omit to take the cheapest offer for the GPU class.",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "nodeCount",
+                      "gpu"
+                    ],
+                    "description": "The cluster's one GPU node group."
+                  },
+                  "kubernetesVersion": {
+                    "description": "A version the class offers in `spec.kubernetesVersions`. Omit for the class default.",
+                    "type": "string"
+                  },
+                  "controlPlaneReplicas": {
+                    "default": 3,
+                    "description": "Control-plane replicas. Only 3 is supported.",
+                    "type": "number",
+                    "const": 3
+                  },
+                  "localDisk": {
+                    "description": "How each worker's local NVMe is set up: `none` leaves it untouched, `ephemeral` formats it as scratch space, `topolvm` installs a CSI driver and a default StorageClass that carves volumes from it.",
+                    "type": "string",
+                    "enum": [
+                      "none",
+                      "ephemeral",
+                      "topolvm"
+                    ]
+                  },
+                  "addOns": {
+                    "description": "Add-on names from the class's `spec.addOns`. Omit to install the class's default add-ons; a non-empty list replaces them.",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "usageIntent": {
+                    "description": "What the cluster is for. Informational.",
+                    "type": "string",
+                    "enum": [
+                      "training",
+                      "finetune",
+                      "inference",
+                      "notebook",
+                      "custom"
+                    ]
+                  }
+                },
+                "required": [
+                  "requestId",
+                  "name",
+                  "controlPlaneClass",
+                  "pool"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KubernetesCluster"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input data",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error.BAD_REQUEST"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authorization not provided",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error.UNAUTHORIZED"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient access",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error.FORBIDDEN"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error.INTERNAL_SERVER_ERROR"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/kubernetes/clusters/cluster": {
+      "get": {
+        "operationId": "kubernetes-getCluster",
+        "summary": "Get a cluster",
+        "description": "One managed cluster with its full spec and status. Poll it to follow a launch: the cluster is usable once the `Ready` condition is `True`.",
+        "tags": [
+          "kubernetes"
+        ],
+        "security": [
+          {
+            "Authorization": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "name",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 63,
+              "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$",
+              "description": "The cluster's identifier, `metadata.name`."
+            },
+            "required": true,
+            "description": "The cluster's identifier, `metadata.name`."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KubernetesClusterWithOwner"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input data",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error.BAD_REQUEST"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authorization not provided",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error.UNAUTHORIZED"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient access",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error.FORBIDDEN"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error.NOT_FOUND"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error.INTERNAL_SERVER_ERROR"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/kubernetes/control-plane-classes/default": {
+      "get": {
+        "operationId": "kubernetes-getDefaultControlPlaneClass",
+        "summary": "Get the default control-plane class",
+        "description": "The control-plane class the dashboard launches clusters with. Use its name as `controlPlaneClass` unless you need another.",
+        "tags": [
+          "kubernetes"
+        ],
+        "security": [
+          {
+            "Authorization": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KubernetesControlPlaneClass"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input data",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error.BAD_REQUEST"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authorization not provided",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error.UNAUTHORIZED"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient access",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error.FORBIDDEN"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error.NOT_FOUND"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error.INTERNAL_SERVER_ERROR"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/kubernetes/control-plane-classes": {
+      "get": {
+        "operationId": "kubernetes-listControlPlaneClasses",
+        "summary": "List control-plane classes",
+        "description": "The control-plane classes a cluster can be created with, each with its Kubernetes versions and add-on catalog.",
+        "tags": [
+          "kubernetes"
+        ],
+        "security": [
+          {
+            "Authorization": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/KubernetesControlPlaneClass"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input data",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error.BAD_REQUEST"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authorization not provided",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error.UNAUTHORIZED"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient access",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error.FORBIDDEN"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error.NOT_FOUND"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error.INTERNAL_SERVER_ERROR"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/kubernetes/gpu-offers": {
+      "get": {
+        "operationId": "kubernetes-listGpuOffers",
+        "summary": "List cluster GPU offers",
+        "description": "The GPU configurations a cluster's node group can be launched with right now, cheapest first, with live price and availability. A create is priced against this same list.",
+        "tags": [
+          "kubernetes"
+        ],
+        "security": [
+          {
+            "Authorization": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/KubernetesGpuOffer"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input data",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error.BAD_REQUEST"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authorization not provided",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error.UNAUTHORIZED"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient access",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error.FORBIDDEN"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error.NOT_FOUND"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error.INTERNAL_SERVER_ERROR"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/kubernetes/clusters/delete": {
+      "post": {
+        "operationId": "kubernetes-deleteCluster",
+        "summary": "Delete a cluster",
+        "description": "Terminate a managed cluster and all of its nodes. Billing stops when the request succeeds; the teardown itself finishes in the background. Deleting a cluster that is already terminating succeeds again.",
+        "tags": [
+          "kubernetes"
+        ],
+        "security": [
+          {
+            "Authorization": []
+          }
+        ],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 63,
+                    "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$",
+                    "description": "The cluster's identifier, `metadata.name`."
+                  }
+                },
+                "required": [
+                  "name"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteKubernetesClusterResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input data",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error.BAD_REQUEST"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authorization not provided",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error.UNAUTHORIZED"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient access",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error.FORBIDDEN"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error.INTERNAL_SERVER_ERROR"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/kubernetes/clusters/kubeconfig": {
+      "get": {
+        "operationId": "kubernetes-getKubeconfig",
+        "summary": "Get a cluster's kubeconfig",
+        "description": "The kubeconfig for the cluster's Kubernetes API, as YAML text in `kubeconfig`, which is `null` until the control plane is up. Depending on the control-plane class it either signs you in through your browser (kubelogin) or carries an administrator credential, so an API key needs `compute:write` to read it.",
+        "tags": [
+          "kubernetes"
+        ],
+        "security": [
+          {
+            "Authorization": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "name",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 63,
+              "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$",
+              "description": "The cluster's identifier, `metadata.name`."
+            },
+            "required": true,
+            "description": "The cluster's identifier, `metadata.name`."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KubernetesClusterKubeconfig"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input data",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error.BAD_REQUEST"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authorization not provided",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error.UNAUTHORIZED"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient access",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error.FORBIDDEN"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error.NOT_FOUND"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error.INTERNAL_SERVER_ERROR"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/kubernetes/clusters/pools/scale": {
+      "post": {
+        "operationId": "kubernetes-scalePool",
+        "summary": "Scale a node group",
+        "description": "Change a running cluster's node-group size. Send the node count you read as `expectedNodeCount`; if the group changed since, the call fails with `RENTAL_CHANGED` and you should read the cluster again. Adding nodes is balance-checked and they bill as they join; removed nodes stop billing when the request succeeds. Only one increase can be in flight per group.",
+        "tags": [
+          "kubernetes"
+        ],
+        "security": [
+          {
+            "Authorization": []
+          }
+        ],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 63,
+                    "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$",
+                    "description": "The cluster's identifier, `metadata.name`."
+                  },
+                  "poolName": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 63,
+                    "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$",
+                    "description": "The node group's name, `spec.pools[].name`."
+                  },
+                  "nodeCount": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 64,
+                    "description": "The node count to scale to."
+                  },
+                  "expectedNodeCount": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991,
+                    "description": "The node group's `nodeCount` as you last read it. The call fails if it has changed since."
+                  }
+                },
+                "required": [
+                  "name",
+                  "poolName",
+                  "nodeCount",
+                  "expectedNodeCount"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScaleKubernetesNodePoolResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input data",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error.BAD_REQUEST"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authorization not provided",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error.UNAUTHORIZED"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient access",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error.FORBIDDEN"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error.INTERNAL_SERVER_ERROR"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/kubernetes/clusters/rename": {
+      "post": {
+        "operationId": "kubernetes-renameCluster",
+        "summary": "Rename a cluster",
+        "description": "Set the name the dashboard shows for a cluster. The cluster's identifier (`metadata.name`) never changes.",
+        "tags": [
+          "kubernetes"
+        ],
+        "security": [
+          {
+            "Authorization": []
+          }
+        ],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 63,
+                    "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$",
+                    "description": "The cluster's identifier, `metadata.name`."
+                  },
+                  "displayName": {
+                    "type": "string",
+                    "maxLength": 63,
+                    "description": "The name to show for the cluster. An empty string clears it, and the identifier is shown instead."
+                  }
+                },
+                "required": [
+                  "name",
+                  "displayName"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KubernetesCluster"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input data",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error.BAD_REQUEST"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authorization not provided",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error.UNAUTHORIZED"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient access",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error.FORBIDDEN"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error.INTERNAL_SERVER_ERROR"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -13393,6 +14388,1054 @@
         ],
         "additionalProperties": false,
         "description": "The id of the SSH public key that was deleted."
+      },
+      "KubernetesCluster": {
+        "type": "object",
+        "properties": {
+          "metadata": {
+            "$ref": "#/components/schemas/KubernetesClusterMetadata"
+          },
+          "spec": {
+            "$ref": "#/components/schemas/KubernetesClusterSpec"
+          },
+          "status": {
+            "$ref": "#/components/schemas/KubernetesClusterStatus"
+          }
+        },
+        "required": [
+          "metadata",
+          "spec"
+        ],
+        "additionalProperties": false,
+        "description": "A managed Kubernetes cluster in the Kubernetes object shape: `spec` is what was requested, `status` what is running."
+      },
+      "KubernetesClusterStatus": {
+        "type": "object",
+        "properties": {
+          "observedGeneration": {
+            "description": "The `metadata.generation` last processed. Lower than it means the latest change is not reflected yet.",
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "phase": {
+            "examples": [
+              "Pending",
+              "Provisioning",
+              "Joining",
+              "Addons",
+              "Running",
+              "Failed"
+            ],
+            "description": "A coarse summary. The conditions are the precise signal.",
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "conditions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KubernetesClusterCondition"
+            }
+          },
+          "controlPlaneEndpoint": {
+            "description": "`host:port` of the cluster's Kubernetes API server.",
+            "type": "string"
+          },
+          "certificateAuthorityData": {
+            "description": "Base64 PEM of the API server's CA certificate. Public; set once the control plane is ready.",
+            "type": "string"
+          },
+          "kubernetesVersion": {
+            "description": "The version running, which can differ from the one requested.",
+            "type": "string"
+          },
+          "readyWorkers": {
+            "description": "`<ready>/<desired>` worker nodes.",
+            "type": "string"
+          },
+          "readyControlPlane": {
+            "description": "`<ready>/<desired>` control-plane nodes. Reads `0/N` on a hosted control plane, which has no nodes.",
+            "type": "string"
+          },
+          "pools": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KubernetesClusterNodePoolStatus"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "description": "What the cluster is, as last observed."
+      },
+      "KubernetesClusterNodePoolStatus": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "region": {
+            "description": "Where the node group was placed.",
+            "type": "string"
+          },
+          "readyNodes": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "desiredNodes": {
+            "description": "The node count last observed in the spec.",
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "currentNodes": {
+            "description": "Workers that exist and are not being removed.",
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "availableNodes": {
+            "description": "Ready workers with all of their GPUs available.",
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "settledNodes": {
+            "description": "The node count at which the group last finished a change.",
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "blockedReason": {
+            "description": "Why the group's current change is blocked. Absent when it is not.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false,
+        "description": "A node group as observed."
+      },
+      "KubernetesClusterCondition": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "examples": [
+              "ControlPlaneReady",
+              "WorkersReady",
+              "NodesJoined",
+              "AddonsReady",
+              "Ready"
+            ],
+            "description": "The stage this condition reports on."
+          },
+          "status": {
+            "type": "string",
+            "examples": [
+              "True",
+              "False",
+              "Unknown"
+            ],
+            "description": "`True`, `False` or `Unknown`."
+          },
+          "reason": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "lastTransitionTime": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2025-01-31T12:00:00.000Z"
+          },
+          "observedGeneration": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "type",
+          "status",
+          "reason",
+          "message",
+          "lastTransitionTime"
+        ],
+        "additionalProperties": false,
+        "description": "One bring-up or health signal. The control-plane and worker conditions progress concurrently, so read each one rather than treating bring-up as a single sequence."
+      },
+      "KubernetesClusterSpec": {
+        "type": "object",
+        "properties": {
+          "kubernetesVersion": {
+            "description": "The version requested. `status.kubernetesVersion` is the one running.",
+            "type": "string"
+          },
+          "controlPlane": {
+            "$ref": "#/components/schemas/KubernetesClusterControlPlaneSpec"
+          },
+          "pools": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KubernetesClusterNodePoolSpec"
+            }
+          },
+          "cni": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "additionalProperties": false
+          },
+          "storage": {
+            "description": "How each worker's local NVMe is set up.",
+            "type": "object",
+            "properties": {
+              "localDisk": {
+                "type": "string",
+                "examples": [
+                  "none",
+                  "ephemeral",
+                  "topolvm"
+                ]
+              }
+            },
+            "required": [
+              "localDisk"
+            ],
+            "additionalProperties": false
+          },
+          "networking": {
+            "type": "object",
+            "properties": {
+              "podCIDR": {
+                "type": "string"
+              },
+              "serviceCIDR": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          },
+          "addOns": {
+            "description": "Add-ons requested by name. Absent means the class's default add-ons.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "controlPlane"
+        ],
+        "additionalProperties": false,
+        "description": "What the cluster was asked to be."
+      },
+      "KubernetesClusterNodePoolSpec": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The node group's name, assigned by the server."
+          },
+          "nodeCount": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Worker nodes requested."
+          },
+          "gpu": {
+            "$ref": "#/components/schemas/KubernetesClusterNodePoolGpu"
+          },
+          "region": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "nodeCount",
+          "gpu"
+        ],
+        "additionalProperties": false,
+        "description": "A node group as requested."
+      },
+      "KubernetesClusterNodePoolGpu": {
+        "type": "object",
+        "properties": {
+          "class": {
+            "type": "string",
+            "description": "GPU class of every node."
+          },
+          "count": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "GPUs per node."
+          }
+        },
+        "required": [
+          "class",
+          "count"
+        ],
+        "additionalProperties": false,
+        "description": "The GPUs on each node of a node group."
+      },
+      "KubernetesClusterControlPlaneSpec": {
+        "type": "object",
+        "properties": {
+          "classRef": {
+            "type": "string",
+            "description": "The control-plane class the cluster was created with."
+          },
+          "replicas": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "machine": {
+            "$ref": "#/components/schemas/KubernetesClusterMachineShape"
+          }
+        },
+        "required": [
+          "classRef"
+        ],
+        "additionalProperties": false,
+        "description": "The control plane as requested."
+      },
+      "KubernetesClusterMachineShape": {
+        "type": "object",
+        "properties": {
+          "cpu": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "vCPUs."
+          },
+          "memoryGiB": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "RAM in GiB."
+          },
+          "diskGiB": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Root disk in GiB."
+          }
+        },
+        "required": [
+          "cpu",
+          "memoryGiB",
+          "diskGiB"
+        ],
+        "additionalProperties": false,
+        "description": "The size of one control-plane machine."
+      },
+      "KubernetesClusterMetadata": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The cluster's identifier. Pass it as `name` to every other cluster operation."
+          },
+          "namespace": {
+            "description": "The account namespace the cluster lives in.",
+            "type": "string"
+          },
+          "generation": {
+            "description": "Increments on every spec change.",
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "creationTimestamp": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2025-01-31T12:00:00.000Z"
+          },
+          "deletionTimestamp": {
+            "description": "Set once a delete is accepted. The cluster is terminating from then on, even while it is still listed.",
+            "type": "string",
+            "format": "date-time",
+            "example": "2025-01-31T12:00:00.000Z"
+          },
+          "annotations": {
+            "description": "`hyperbolic.ai/display-name` holds the name set with `POST /v2/kubernetes/clusters/rename`.",
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false,
+        "description": "Identity and lifecycle markers of a managed cluster."
+      },
+      "ScaleKubernetesNodePoolResponse": {
+        "type": "object",
+        "properties": {
+          "metadata": {
+            "$ref": "#/components/schemas/KubernetesClusterMetadata"
+          },
+          "spec": {
+            "$ref": "#/components/schemas/KubernetesClusterSpec"
+          },
+          "status": {
+            "$ref": "#/components/schemas/KubernetesClusterStatus"
+          },
+          "resized": {
+            "type": "boolean",
+            "description": "`false` when the node group was already at `nodeCount` and nothing changed."
+          }
+        },
+        "required": [
+          "metadata",
+          "spec",
+          "resized"
+        ],
+        "additionalProperties": false,
+        "description": "The cluster after the node-group change was accepted."
+      },
+      "KubernetesClusterKubeconfig": {
+        "type": "object",
+        "properties": {
+          "kubeconfig": {
+            "description": "The kubeconfig as YAML text, or `null` while the control plane is still coming up.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "kubeconfig"
+        ],
+        "additionalProperties": false
+      },
+      "DeleteKubernetesClusterResponse": {
+        "type": "object",
+        "properties": {
+          "cleanupPending": {
+            "type": "boolean",
+            "description": "Billing stopped either way. `true` means teardown has not been confirmed yet and is retried in the background."
+          }
+        },
+        "required": [
+          "cleanupPending"
+        ],
+        "additionalProperties": false,
+        "description": "Billing for the cluster has stopped."
+      },
+      "KubernetesGpuOffer": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "gpuType": {
+            "type": "string",
+            "description": "Display name, such as `H100`."
+          },
+          "canonicalGpuType": {
+            "type": "string",
+            "description": "The GPU type as rentals report it in `gpuType`."
+          },
+          "gpuClass": {
+            "type": "string",
+            "description": "Pass as `pool.gpu.class` when creating a cluster."
+          },
+          "legacyGpuClass": {
+            "description": "An older name for this class that node groups created before it was renamed still carry.",
+            "type": "string"
+          },
+          "formFactor": {
+            "type": "string"
+          },
+          "memory": {
+            "type": "string",
+            "description": "GPU memory, for display."
+          },
+          "region": {
+            "type": "string"
+          },
+          "machine": {
+            "type": "string",
+            "enum": [
+              "bare-metal",
+              "virtual-machine"
+            ]
+          },
+          "connection": {
+            "type": "string"
+          },
+          "gpusPerNode": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Pass as `pool.gpu.count` when creating a cluster."
+          },
+          "pricePerGpuHour": {
+            "type": "number",
+            "description": "US dollars per GPU per hour."
+          },
+          "inStock": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "GPUs available now."
+          },
+          "maxNodes": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Whole nodes available now, or `null` where capacity is not reported."
+          }
+        },
+        "required": [
+          "id",
+          "gpuType",
+          "canonicalGpuType",
+          "gpuClass",
+          "formFactor",
+          "memory",
+          "region",
+          "machine",
+          "connection",
+          "gpusPerNode",
+          "pricePerGpuHour",
+          "inStock",
+          "maxNodes"
+        ],
+        "additionalProperties": false,
+        "description": "A GPU configuration a cluster's node group can be launched with."
+      },
+      "KubernetesControlPlaneClass": {
+        "type": "object",
+        "properties": {
+          "metadata": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "Pass as `controlPlaneClass` when creating a cluster."
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "additionalProperties": false
+          },
+          "spec": {
+            "$ref": "#/components/schemas/KubernetesControlPlaneClassSpec"
+          }
+        },
+        "required": [
+          "metadata",
+          "spec"
+        ],
+        "additionalProperties": false,
+        "description": "A control-plane configuration: its backend, machine size, Kubernetes versions and add-on catalog."
+      },
+      "KubernetesControlPlaneClassSpec": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string",
+            "examples": [
+              "kamaji"
+            ],
+            "description": "The control-plane backend. `kamaji` is hosted and has no control-plane nodes."
+          },
+          "machine": {
+            "description": "The size of each control-plane machine.",
+            "$ref": "#/components/schemas/KubernetesClusterMachineShape"
+          },
+          "kubernetesVersions": {
+            "type": "object",
+            "properties": {
+              "default": {
+                "type": "string"
+              },
+              "supportedMinors": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "additionalProperties": false
+          },
+          "addOns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KubernetesClusterAddOn"
+            }
+          }
+        },
+        "required": [
+          "provider"
+        ],
+        "additionalProperties": false,
+        "description": "What a control-plane class offers."
+      },
+      "KubernetesClusterAddOn": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "default": {
+            "description": "Installed when a cluster names no add-ons.",
+            "type": "boolean"
+          },
+          "description": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "version"
+        ],
+        "additionalProperties": false,
+        "description": "An add-on a cluster of this class can run."
+      },
+      "KubernetesClusterWithOwner": {
+        "type": "object",
+        "properties": {
+          "metadata": {
+            "$ref": "#/components/schemas/KubernetesClusterMetadata"
+          },
+          "spec": {
+            "$ref": "#/components/schemas/KubernetesClusterSpec"
+          },
+          "status": {
+            "$ref": "#/components/schemas/KubernetesClusterStatus"
+          },
+          "owner": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KubernetesClusterOwner"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`null` for a cluster that was not launched through this API."
+          }
+        },
+        "required": [
+          "metadata",
+          "spec",
+          "owner"
+        ],
+        "additionalProperties": false,
+        "description": "A managed cluster and who launched it."
+      },
+      "KubernetesClusterOwner": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string"
+          },
+          "orgId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "userId",
+          "orgId"
+        ],
+        "additionalProperties": false,
+        "description": "Who launched the cluster."
+      },
+      "KubernetesClusterSummary": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "phase": {
+            "type": "string"
+          },
+          "ready": {
+            "type": "boolean"
+          },
+          "terminating": {
+            "type": "boolean"
+          },
+          "endpoint": {
+            "description": "`host:port` of the cluster's Kubernetes API server.",
+            "type": "string"
+          },
+          "kubernetesVersion": {
+            "type": "string"
+          },
+          "controlPlaneClass": {
+            "type": "string"
+          },
+          "controlPlaneReplicas": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "scaling": {
+            "type": "boolean",
+            "description": "A node-group change is in flight and nothing else is wrong. Can be true while `ready` is."
+          },
+          "operational": {
+            "type": "boolean",
+            "description": "Past bring-up and usable: ready, or held back only by a node-group change."
+          },
+          "workers": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KubernetesClusterNodeCounts"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "controlPlaneNodes": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KubernetesClusterNodeCounts"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "desiredWorkerNodes": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "desiredGpuCount": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "pools": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KubernetesClusterSummaryNodePool"
+            }
+          }
+        },
+        "required": [
+          "name",
+          "namespace",
+          "ready",
+          "terminating",
+          "controlPlaneClass",
+          "controlPlaneReplicas",
+          "scaling",
+          "operational",
+          "workers",
+          "controlPlaneNodes",
+          "desiredWorkerNodes",
+          "desiredGpuCount",
+          "pools"
+        ],
+        "additionalProperties": false,
+        "description": "A managed cluster as listed."
+      },
+      "KubernetesClusterSummaryNodePool": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "gpuClass": {
+            "type": "string"
+          },
+          "gpuCount": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "GPUs per node."
+          },
+          "nodeCount": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "region": {
+            "type": "string"
+          },
+          "readyNodes": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "scale": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KubernetesNodePoolScaleState"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "gpuClass",
+          "gpuCount",
+          "nodeCount",
+          "scale"
+        ],
+        "additionalProperties": false,
+        "description": "One node group of a listed cluster."
+      },
+      "KubernetesNodePoolScaleState": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/NodePoolScalePending"
+          },
+          {
+            "$ref": "#/components/schemas/NodePoolScaleSettled"
+          },
+          {
+            "$ref": "#/components/schemas/NodePoolScalingUp"
+          },
+          {
+            "$ref": "#/components/schemas/NodePoolScalingDown"
+          },
+          {
+            "$ref": "#/components/schemas/NodePoolScaleBlocked"
+          },
+          {
+            "$ref": "#/components/schemas/NodePoolRemoving"
+          }
+        ],
+        "description": "A node group's node-count change, told apart by `kind`.",
+        "type": "object",
+        "discriminator": {
+          "propertyName": "kind",
+          "mapping": {
+            "pending": "#/components/schemas/NodePoolScalePending",
+            "settled": "#/components/schemas/NodePoolScaleSettled",
+            "scalingUp": "#/components/schemas/NodePoolScalingUp",
+            "scalingDown": "#/components/schemas/NodePoolScalingDown",
+            "blocked": "#/components/schemas/NodePoolScaleBlocked",
+            "removing": "#/components/schemas/NodePoolRemoving"
+          }
+        }
+      },
+      "NodePoolRemoving": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "removing"
+          },
+          "nodes": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "kind",
+          "nodes"
+        ],
+        "additionalProperties": false,
+        "description": "The node group is being removed."
+      },
+      "NodePoolScaleBlocked": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "blocked"
+          },
+          "from": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "to": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "reason": {
+            "type": "string"
+          },
+          "capacity": {
+            "type": "boolean",
+            "description": "The change is waiting for GPU capacity."
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "from",
+          "to",
+          "reason",
+          "capacity"
+        ],
+        "additionalProperties": false,
+        "description": "A change that cannot proceed."
+      },
+      "NodePoolScalingDown": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "scalingDown"
+          },
+          "from": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "to": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "kind",
+          "from",
+          "to"
+        ],
+        "additionalProperties": false,
+        "description": "Removing nodes."
+      },
+      "NodePoolScalingUp": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "scalingUp"
+          },
+          "from": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "to": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "available": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "joining": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "kind",
+          "from",
+          "to",
+          "available",
+          "joining"
+        ],
+        "additionalProperties": false,
+        "description": "Adding nodes."
+      },
+      "NodePoolScaleSettled": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "settled"
+          },
+          "nodes": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "kind",
+          "nodes"
+        ],
+        "additionalProperties": false,
+        "description": "No change in flight."
+      },
+      "NodePoolScalePending": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "pending"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false,
+        "description": "The latest change has not been observed yet."
+      },
+      "KubernetesClusterNodeCounts": {
+        "type": "object",
+        "properties": {
+          "ready": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "desired": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "ready",
+          "desired"
+        ],
+        "additionalProperties": false,
+        "description": "Ready and desired node counts."
       }
     },
     "securitySchemes": {

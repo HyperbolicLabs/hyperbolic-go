@@ -1,0 +1,18 @@
+[
+  {
+    "canonicalGpuType": "sample",
+    "connection": "sample",
+    "formFactor": "sample",
+    "gpuClass": "sample",
+    "gpuType": "sample",
+    "gpusPerNode": 7,
+    "id": "sample",
+    "inStock": 7,
+    "legacyGpuClass": "sample",
+    "machine": "virtual-machine",
+    "maxNodes": 7,
+    "memory": "sample",
+    "pricePerGpuHour": 7.5,
+    "region": "sample"
+  }
+]
