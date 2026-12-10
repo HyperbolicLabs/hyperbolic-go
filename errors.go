@@ -42,6 +42,10 @@ const (
 	CodeRentalNotFound               = "RENTAL_NOT_FOUND"
 	CodeAlreadyTerminated            = "ALREADY_TERMINATED"
 	CodeNotFound                     = "NOT_FOUND"
+	// CodeRentalChanged is returned when a resize names a node count the
+	// rental or node group no longer has, because it changed since it was
+	// read. Read it again before retrying.
+	CodeRentalChanged = "RENTAL_CHANGED"
 	// The SSH key codes are documented by the spec. Saving a key the account
 	// already has, with the same type and body, returns
 	// SSH_PUBLIC_KEY_ALREADY_EXISTS. For deleting a key that a live rental
