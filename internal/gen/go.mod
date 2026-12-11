@@ -3,7 +3,7 @@ module github.com/HyperbolicLabs/hyperbolic-go/internal/gen
 go 1.26.0
 
 require (
-	github.com/getkin/kin-openapi v0.153.0
+	github.com/getkin/kin-openapi v0.154.0
 	github.com/oapi-codegen/oapi-codegen/v2 v2.9.0
 	golang.org/x/tools v0.53.0
 	gopkg.in/yaml.v3 v3.0.1
@@ -11,6 +11,7 @@ require (
 
 require (
 	github.com/go-openapi/jsonpointer v1.0.2 // indirect
+	github.com/kr/text v0.2.0 // indirect
 	github.com/oasdiff/yaml v0.1.3 // indirect
 	github.com/oasdiff/yaml3 v0.0.16 // indirect
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3 // indirect
