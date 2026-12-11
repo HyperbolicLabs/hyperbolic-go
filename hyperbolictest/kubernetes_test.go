@@ -322,6 +322,12 @@ func TestKubernetesCreateValidates(t *testing.T) {
 		{"too many GPUs", func(p *hyperbolic.CreateKubernetesClusterParams) { p.Pool.GPU.Count = 9 }, "BAD_REQUEST"},
 		{"partial node", func(p *hyperbolic.CreateKubernetesClusterParams) { p.Pool.GPU.Count = 4 }, "BAD_REQUEST"},
 		{"unknown class", func(p *hyperbolic.CreateKubernetesClusterParams) { p.ControlPlaneClass = "nope" }, "BAD_REQUEST"},
+		// kamaji-hosted lists supportedMinors ["1.35"].
+		{"unsupported minor", func(p *hyperbolic.CreateKubernetesClusterParams) {
+			p.ControlPlaneClass = "kamaji-hosted"
+			p.KubernetesVersion = hyperbolic.Ptr("v1.34.2")
+		}, "BAD_REQUEST"},
+		{"not a version", func(p *hyperbolic.CreateKubernetesClusterParams) { p.KubernetesVersion = hyperbolic.Ptr("latest") }, "BAD_REQUEST"},
 		{"unknown GPU class", func(p *hyperbolic.CreateKubernetesClusterParams) { p.Pool.GPU.Class = "a100" }, "BAD_REQUEST"},
 		{"no offer in region", func(p *hyperbolic.CreateKubernetesClusterParams) { p.Pool.Region = hyperbolic.Ptr("eu-west-1") }, "BAD_REQUEST"},
 		{"unknown local disk", func(p *hyperbolic.CreateKubernetesClusterParams) {
@@ -396,8 +402,8 @@ func TestKubernetesScaleChecks(t *testing.T) {
 	if _, err = scale("other", 2, 1); !hyperbolic.IsNotFound(err) {
 		t.Fatalf("scaling an unknown pool: err = %v, want not found", err)
 	}
-	if _, err = scale(pool, 3, 2); hyperbolic.StatusCode(err) != http.StatusConflict || !hyperbolic.HasCode(err, hyperbolic.CodeRentalChanged) {
-		t.Fatalf("scaling from a stale count: err = %v, want 409 RENTAL_CHANGED", err)
+	if _, err = scale(pool, 3, 2); hyperbolic.StatusCode(err) != http.StatusConflict || !hyperbolic.HasCode(err, hyperbolic.CodeConflict) {
+		t.Fatalf("scaling from a stale count: err = %v, want 409 CONFLICT", err)
 	}
 	if _, err = scale(pool, 65, 1); hyperbolic.StatusCode(err) != http.StatusBadRequest {
 		t.Fatalf("scaling past 64 nodes: err = %v, want 400", err)

@@ -184,10 +184,13 @@ func (s *KubernetesService) RenameCluster(ctx context.Context, params RenameKube
 // group.
 //
 // Change a running cluster's node-group size. Send the node count you read as
-// `expectedNodeCount`; if the group changed since, the call fails with
-// `RENTAL_CHANGED` and you should read the cluster again. Adding nodes is
-// balance-checked and they bill as they join; removed nodes stop billing when
-// the request succeeds. Only one increase can be in flight per group.
+// `expectedNodeCount`; if the group changed since, the call fails with `409
+// CONFLICT` ("The rental changed. Try again."): read the cluster again before
+// retrying. Adding nodes is balance-checked and they bill as they join; removed
+// nodes stop billing when the request succeeds. Only one increase can be in
+// flight per group, and a second one is also a `409 CONFLICT`. To cancel an
+// increase that cannot be filled (its nodes never join), scale the group back
+// to its previous `nodeCount`; that is what the dashboard's cancel does.
 func (s *KubernetesService) ScaleNodePool(ctx context.Context, params ScaleKubernetesNodePoolParams) (*ScaleKubernetesNodePoolResponse, error) {
 	c := call{method: http.MethodPost, path: "/v2/kubernetes/clusters/pools/scale", idempotent: true, body: params}
 	var out ScaleKubernetesNodePoolResponse
@@ -208,7 +211,7 @@ type CreateKubernetesClusterParams struct {
 	// ControlPlaneReplicas Control-plane replicas. Only 3 is supported.
 	ControlPlaneReplicas *CreateKubernetesClusterParamsControlPlaneReplicas `json:"controlPlaneReplicas,omitempty"`
 
-	// KubernetesVersion A version the class offers in `spec.kubernetesVersions`. Omit for the class default.
+	// KubernetesVersion A version whose minor the class lists in `spec.kubernetesVersions.supportedMinors`, such as `v1.35.12`. Anything else is a 400 before the cluster is created. Omit for the class default.
 	KubernetesVersion *string `json:"kubernetesVersion,omitempty"`
 
 	// LocalDisk How each worker's local NVMe is set up: `none` leaves it untouched, `ephemeral` formats it as scratch space, `topolvm` installs a CSI driver and a default StorageClass that carves volumes from it.

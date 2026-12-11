@@ -42,10 +42,13 @@ const (
 	CodeRentalNotFound               = "RENTAL_NOT_FOUND"
 	CodeAlreadyTerminated            = "ALREADY_TERMINATED"
 	CodeNotFound                     = "NOT_FOUND"
-	// CodeRentalChanged is returned when a resize names a node count the
-	// rental or node group no longer has, because it changed since it was
-	// read. Read it again before retrying.
-	CodeRentalChanged = "RENTAL_CHANGED"
+	// CodeConflict is returned with status 409 when a request clashes with
+	// the current state: a Kubernetes node-group resize whose
+	// expectedNodeCount is stale ("The rental changed. Try again.": read the
+	// cluster again before retrying), a second increase while one is in
+	// flight, or a create replayed with the same requestId and a different
+	// body. The message tells them apart; the API exposes no finer code.
+	CodeConflict = "CONFLICT"
 	// CodePreconditionFailed is returned (status 412) for the kubeconfig of a
 	// cluster whose control-plane class has no SSO: the API hands out only
 	// SSO kubeconfigs, never the cluster's administrator credential.

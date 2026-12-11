@@ -797,6 +797,10 @@ func (a *api) CreateKubernetesCluster(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "BAD_REQUEST", fmt.Sprintf("No control-plane class %q.", req.ControlPlaneClass))
 		return
 	}
+	if msg := kubernetesVersionProblem(req.KubernetesVersion, class); msg != "" {
+		writeError(w, http.StatusBadRequest, "BAD_REQUEST", msg)
+		return
+	}
 	offer, ok := k.offerLocked(req.Pool.GPU.Class, req.Pool.GPU.Count, req.Pool.Region, false)
 	if !ok {
 		writeError(w, http.StatusBadRequest, "BAD_REQUEST", "That GPU configuration is not available right now. Pick another from the catalog.")
@@ -986,7 +990,7 @@ func (a *api) RenameKubernetesCluster(w http.ResponseWriter, r *http.Request) {
 
 // ScaleKubernetesNodePool changes the node group's size, with the API's
 // checks in its order: the group must exist, be at nodeCount or
-// expectedNodeCount (else 409 RENTAL_CHANGED), and belong to a cluster that
+// expectedNodeCount (else 409 CONFLICT, "The rental changed"), and belong to a cluster that
 // has been Running and is not terminating (else 400). A scale-up is refused
 // with 409 CONFLICT while an earlier one has not settled, and is priced
 // against the GPU offers and the balance. The change settles on the next
@@ -1016,7 +1020,7 @@ func (a *api) ScaleKubernetesNodePool(w http.ResponseWriter, r *http.Request) {
 	}
 	current := c.pool.NodeCount
 	if current != req.NodeCount && current != req.ExpectedNodeCount {
-		writeError(w, http.StatusConflict, hyperbolic.CodeRentalChanged, "The rental changed. Try again.")
+		writeError(w, http.StatusConflict, hyperbolic.CodeConflict, "The rental changed. Try again.")
 		return
 	}
 	if !c.started || c.terminating() {
@@ -1050,4 +1054,30 @@ func (a *api) ScaleKubernetesNodePool(w http.ResponseWriter, r *http.Request) {
 
 func scaleResponse(c *kubeCluster, resized bool) hyperbolic.ScaleKubernetesNodePoolResponse {
 	return hyperbolic.ScaleKubernetesNodePoolResponse{Metadata: c.metadata(), Spec: c.spec(), Status: c.status(), Resized: resized}
+}
+
+var kubernetesVersionPattern = regexp.MustCompile(`^v?(\d+)\.(\d+)(?:\.\d+)?$`)
+
+// kubernetesVersionProblem mirrors the API's create-time check: a version must
+// be well formed, and its minor listed in the class's supportedMinors when the
+// class lists any. It returns the API's message, or "" when the version is
+// acceptable or absent.
+func kubernetesVersionProblem(version *string, class hyperbolic.KubernetesControlPlaneClass) string {
+	if version == nil {
+		return ""
+	}
+	m := kubernetesVersionPattern.FindStringSubmatch(*version)
+	if m == nil {
+		return fmt.Sprintf("%q is not a Kubernetes version. Use the form v1.35.12, or omit it for the class default.", *version)
+	}
+	kv := class.Spec.KubernetesVersions
+	if kv == nil || kv.SupportedMinors == nil || len(*kv.SupportedMinors) == 0 {
+		return ""
+	}
+	minor := m[1] + "." + m[2]
+	if slices.Contains(*kv.SupportedMinors, minor) {
+		return ""
+	}
+	return fmt.Sprintf("Control-plane class %q does not support Kubernetes %s. Supported: %s.",
+		class.Metadata.Name, minor, strings.Join(*kv.SupportedMinors, ", "))
 }

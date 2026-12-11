@@ -9661,7 +9661,7 @@
                     "description": "The cluster's one GPU node group."
                   },
                   "kubernetesVersion": {
-                    "description": "A version the class offers in `spec.kubernetesVersions`. Omit for the class default.",
+                    "description": "A version whose minor the class lists in `spec.kubernetesVersions.supportedMinors`, such as `v1.35.12`. Anything else is a 400 before the cluster is created. Omit for the class default.",
                     "type": "string"
                   },
                   "controlPlaneReplicas": {
@@ -10280,7 +10280,7 @@
       "post": {
         "operationId": "kubernetes-scalePool",
         "summary": "Scale a node group",
-        "description": "Change a running cluster's node-group size. Send the node count you read as `expectedNodeCount`; if the group changed since, the call fails with `RENTAL_CHANGED` and you should read the cluster again. Adding nodes is balance-checked and they bill as they join; removed nodes stop billing when the request succeeds. Only one increase can be in flight per group.",
+        "description": "Change a running cluster's node-group size. Send the node count you read as `expectedNodeCount`; if the group changed since, the call fails with `409 CONFLICT` (\"The rental changed. Try again.\"): read the cluster again before retrying. Adding nodes is balance-checked and they bill as they join; removed nodes stop billing when the request succeeds. Only one increase can be in flight per group, and a second one is also a `409 CONFLICT`. To cancel an increase that cannot be filled (its nodes never join), scale the group back to its previous `nodeCount`; that is what the dashboard's cancel does.",
         "tags": [
           "kubernetes"
         ],
