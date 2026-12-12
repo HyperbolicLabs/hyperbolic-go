@@ -631,14 +631,15 @@
                     "type": "string",
                     "enum": [
                       "on-demand",
-                      "reserved"
+                      "reserved",
+                      "spot"
                     ]
                   },
                   "termPeriodDays": {
                     "type": "integer",
                     "minimum": 1,
-                    "maximum": 30,
-                    "description": "Any whole number of days from 1 to 30 where custom reservation lengths are enabled for your account; otherwise one of the standard terms in `options` from `GET /v2/on-demand/reserve-options`."
+                    "maximum": 9007199254740991,
+                    "description": "Any whole number of days from 1 to the rental's maximum from `GET /v2/on-demand/rental-reservation-max-term-period`, where custom reservation lengths are enabled for your account; otherwise one of the standard terms in `options` from `GET /v2/on-demand/reserve-options` up to that maximum. The maximum is up to 90 days where supply contracts back the rental, otherwise 30."
                   },
                   "discountPercentage": {
                     "default": 0,
@@ -880,10 +881,13 @@
                           "jp-east-1",
                           "us-southeast-3",
                           "eu-west-5",
+                          "eu-west-6",
                           "jp-east-2",
                           "us-west-1",
                           "us-east-4",
                           "ca-east-4",
+                          "us-east-5",
+                          "us-southeast-4",
                           "sim-1",
                           "us-east-3"
                         ]
@@ -921,14 +925,15 @@
                     "type": "string",
                     "enum": [
                       "on-demand",
-                      "reserved"
+                      "reserved",
+                      "spot"
                     ]
                   },
                   "termPeriodDays": {
                     "type": "integer",
                     "minimum": 1,
-                    "maximum": 30,
-                    "description": "Any whole number of days from 1 to 30 where custom reservation lengths are enabled for your account; otherwise one of the standard terms in `options` from `GET /v2/on-demand/reserve-options`."
+                    "maximum": 9007199254740991,
+                    "description": "Any whole number of days from 1 to the rental's maximum from `GET /v2/on-demand/rental-reservation-max-term-period`, where custom reservation lengths are enabled for your account; otherwise one of the standard terms in `options` from `GET /v2/on-demand/reserve-options` up to that maximum. The maximum is up to 90 days where supply contracts back the rental, otherwise 30."
                   },
                   "discountPercentage": {
                     "default": 0,
@@ -1357,10 +1362,13 @@
                           "jp-east-1",
                           "us-southeast-3",
                           "eu-west-5",
+                          "eu-west-6",
                           "jp-east-2",
                           "us-west-1",
                           "us-east-4",
                           "ca-east-4",
+                          "us-east-5",
+                          "us-southeast-4",
                           "sim-1",
                           "us-east-3"
                         ]
@@ -1614,10 +1622,13 @@
                       "jp-east-1",
                       "us-southeast-3",
                       "eu-west-5",
+                      "eu-west-6",
                       "jp-east-2",
                       "us-west-1",
                       "us-east-4",
                       "ca-east-4",
+                      "us-east-5",
+                      "us-southeast-4",
                       "sim-1",
                       "us-east-3"
                     ]
@@ -1641,14 +1652,15 @@
                     "type": "string",
                     "enum": [
                       "on-demand",
-                      "reserved"
+                      "reserved",
+                      "spot"
                     ]
                   },
                   "termPeriodDays": {
                     "type": "integer",
                     "minimum": 1,
-                    "maximum": 30,
-                    "description": "Any whole number of days from 1 to 30 where custom reservation lengths are enabled for your account; otherwise one of the standard terms in `options` from `GET /v2/on-demand/reserve-options`."
+                    "maximum": 9007199254740991,
+                    "description": "Any whole number of days from 1 to the rental's maximum from `GET /v2/on-demand/rental-reservation-max-term-period`, where custom reservation lengths are enabled for your account; otherwise one of the standard terms in `options` from `GET /v2/on-demand/reserve-options` up to that maximum. The maximum is up to 90 days where supply contracts back the rental, otherwise 30."
                   },
                   "discountPercentage": {
                     "default": 0,
@@ -2307,10 +2319,13 @@
                 "jp-east-1",
                 "us-southeast-3",
                 "eu-west-5",
+                "eu-west-6",
                 "jp-east-2",
                 "us-west-1",
                 "us-east-4",
                 "ca-east-4",
+                "us-east-5",
+                "us-southeast-4",
                 "sim-1",
                 "us-east-3",
                 "uk-central-3",
@@ -2331,7 +2346,8 @@
               "enum": [
                 "on-demand",
                 "reserved",
-                "private-cloud"
+                "private-cloud",
+                "spot"
               ]
             }
           },
@@ -2510,10 +2526,13 @@
                 "jp-east-1",
                 "us-southeast-3",
                 "eu-west-5",
+                "eu-west-6",
                 "jp-east-2",
                 "us-west-1",
                 "us-east-4",
                 "ca-east-4",
+                "us-east-5",
+                "us-southeast-4",
                 "sim-1",
                 "us-east-3",
                 "uk-central-3",
@@ -2534,7 +2553,8 @@
               "enum": [
                 "on-demand",
                 "reserved",
-                "private-cloud"
+                "private-cloud",
+                "spot"
               ]
             }
           },
@@ -2679,10 +2699,13 @@
                                   "jp-east-1",
                                   "us-southeast-3",
                                   "eu-west-5",
+                                  "eu-west-6",
                                   "jp-east-2",
                                   "us-west-1",
                                   "us-east-4",
                                   "ca-east-4",
+                                  "us-east-5",
+                                  "us-southeast-4",
                                   "sim-1",
                                   "us-east-3"
                                 ]
@@ -2742,7 +2765,8 @@
                             "type": "string",
                             "enum": [
                               "normal",
-                              "rocev2"
+                              "rocev2",
+                              "shared"
                             ]
                           },
                           "totalAvailable": {
@@ -2759,6 +2783,10 @@
                           "spotOnly": {
                             "description": "Whether this option can only be rented on the spot term.",
                             "type": "boolean"
+                          },
+                          "spotCostPerHourCents": {
+                            "description": "The hourly price of this option on the spot term, where a spot price is set for it.",
+                            "type": "number"
                           },
                           "machineType": {
                             "type": "string",
@@ -2783,6 +2811,9 @@
                                 },
                                 "vcpuCount": {
                                   "type": "number"
+                                },
+                                "scratchMountPath": {
+                                  "type": "string"
                                 }
                               },
                               "required": [
@@ -2794,6 +2825,10 @@
                               ],
                               "additionalProperties": false
                             }
+                          },
+                          "supportsSpot": {
+                            "type": "boolean",
+                            "description": "Whether this option can be rented on the spot (interruptible) term."
                           }
                         },
                         "required": [
@@ -2808,7 +2843,8 @@
                           "gpuFormFactor",
                           "connectionType",
                           "machineType",
-                          "nodes"
+                          "nodes",
+                          "supportsSpot"
                         ],
                         "additionalProperties": false
                       },
@@ -2850,10 +2886,13 @@
                                   "jp-east-1",
                                   "us-southeast-3",
                                   "eu-west-5",
+                                  "eu-west-6",
                                   "jp-east-2",
                                   "us-west-1",
                                   "us-east-4",
                                   "ca-east-4",
+                                  "us-east-5",
+                                  "us-southeast-4",
                                   "sim-1",
                                   "us-east-3"
                                 ]
@@ -2913,7 +2952,8 @@
                             "type": "string",
                             "enum": [
                               "normal",
-                              "rocev2"
+                              "rocev2",
+                              "shared"
                             ]
                           },
                           "totalAvailable": {
@@ -2930,6 +2970,10 @@
                           "spotOnly": {
                             "description": "Whether this option can only be rented on the spot term.",
                             "type": "boolean"
+                          },
+                          "spotCostPerHourCents": {
+                            "description": "The hourly price of this option on the spot term, where a spot price is set for it.",
+                            "type": "number"
                           },
                           "machineType": {
                             "type": "string",
@@ -2965,6 +3009,10 @@
                               ],
                               "additionalProperties": false
                             }
+                          },
+                          "supportsSpot": {
+                            "type": "boolean",
+                            "description": "Whether this option can be rented on the spot (interruptible) term."
                           }
                         },
                         "required": [
@@ -2979,7 +3027,8 @@
                           "gpuFormFactor",
                           "connectionType",
                           "machineType",
-                          "nodes"
+                          "nodes",
+                          "supportsSpot"
                         ],
                         "additionalProperties": false
                       }
@@ -3233,8 +3282,8 @@
             "schema": {
               "type": "integer",
               "minimum": 1,
-              "maximum": 30,
-              "description": "Also get the discount for this term length, returned as `requestedOption`. Any whole number of days from 1 to 30 where custom reservation lengths are enabled for your account; otherwise one of the standard terms in `options` from `GET /v2/on-demand/reserve-options`."
+              "maximum": 9007199254740991,
+              "description": "Also get the discount for this term length, returned as `requestedOption`. Any whole number of days from 1 to the rental's maximum from `GET /v2/on-demand/rental-reservation-max-term-period`, where custom reservation lengths are enabled for your account; otherwise one of the standard terms in `options` from `GET /v2/on-demand/reserve-options` up to that maximum. The maximum is up to 90 days where supply contracts back the rental, otherwise 30."
             }
           }
         ],
@@ -4653,6 +4702,193 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/error.FORBIDDEN"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error.INTERNAL_SERVER_ERROR"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/on-demand/rental-reservation-max-term-period": {
+      "get": {
+        "operationId": "ondemand-getRentalReservationMaxTermPeriod",
+        "summary": "Get how long a rental can be reserved",
+        "description": "Get the longest `termPeriodDays` a new reservation of this rental accepts. Pass the same values you would pass to create the rental.",
+        "tags": [
+          "rentals"
+        ],
+        "security": [
+          {
+            "Authorization": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "rentalType",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "virtual-machine",
+                "bare-metal"
+              ]
+            },
+            "required": true
+          },
+          {
+            "in": "query",
+            "name": "region",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "us-central-1",
+                    "us-central-2",
+                    "eu-north-2",
+                    "eu-west-2",
+                    "eu-north-4",
+                    "eu-north-5",
+                    "us-east-1",
+                    "us-east-2",
+                    "ca-east-3",
+                    "eu-north-6",
+                    "eu-north-7",
+                    "eu-north-8",
+                    "eu-north-9",
+                    "ca-west-1",
+                    "ca-east-1",
+                    "us-central-3",
+                    "us-southeast-1",
+                    "me-central-1",
+                    "ca-east-2",
+                    "eu-west-1",
+                    "us-southeast-2",
+                    "jp-east-1",
+                    "us-southeast-3",
+                    "eu-west-5",
+                    "eu-west-6",
+                    "jp-east-2",
+                    "us-west-1",
+                    "us-east-4",
+                    "ca-east-4",
+                    "us-east-5",
+                    "us-southeast-4",
+                    "sim-1",
+                    "us-east-3"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "us-central-1",
+                    "uk-central-3",
+                    "uk-southeast-3",
+                    "eu-southwest-3",
+                    "eu-southwest-3-1",
+                    "eu-west-3",
+                    "eu-west-4"
+                  ]
+                }
+              ]
+            },
+            "required": true
+          },
+          {
+            "in": "query",
+            "name": "gpuType",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "h100",
+                "h200",
+                "b200",
+                "b300",
+                "rtx-6000-pro"
+              ]
+            },
+            "required": true
+          },
+          {
+            "in": "query",
+            "name": "networkType",
+            "schema": {
+              "default": "ethernet",
+              "type": "string",
+              "enum": [
+                "infiniband",
+                "ethernet"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "gpuCount",
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RentalReservationMaxTermPeriod"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input data",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error.BAD_REQUEST"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authorization not provided",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error.UNAUTHORIZED"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient access",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error.FORBIDDEN"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error.NOT_FOUND"
                 }
               }
             }
@@ -6575,14 +6811,15 @@
                     "type": "string",
                     "enum": [
                       "on-demand",
-                      "reserved"
+                      "reserved",
+                      "spot"
                     ]
                   },
                   "termPeriodDays": {
                     "type": "integer",
                     "minimum": 1,
-                    "maximum": 30,
-                    "description": "Any whole number of days from 1 to 30 where custom reservation lengths are enabled for your account; otherwise one of the standard terms in `options` from `GET /v2/on-demand/reserve-options`."
+                    "maximum": 9007199254740991,
+                    "description": "Any whole number of days from 1 to the rental's maximum from `GET /v2/on-demand/rental-reservation-max-term-period`, where custom reservation lengths are enabled for your account; otherwise one of the standard terms in `options` from `GET /v2/on-demand/reserve-options` up to that maximum. The maximum is up to 90 days where supply contracts back the rental, otherwise 30."
                   },
                   "discountPercentage": {
                     "default": 0,
@@ -7171,10 +7408,13 @@
                                   "jp-east-1",
                                   "us-southeast-3",
                                   "eu-west-5",
+                                  "eu-west-6",
                                   "jp-east-2",
                                   "us-west-1",
                                   "us-east-4",
                                   "ca-east-4",
+                                  "us-east-5",
+                                  "us-southeast-4",
                                   "sim-1",
                                   "us-east-3"
                                 ]
@@ -7234,7 +7474,8 @@
                             "type": "string",
                             "enum": [
                               "normal",
-                              "rocev2"
+                              "rocev2",
+                              "shared"
                             ]
                           },
                           "totalAvailable": {
@@ -7251,6 +7492,10 @@
                           "spotOnly": {
                             "description": "Whether this option can only be rented on the spot term.",
                             "type": "boolean"
+                          },
+                          "spotCostPerHourCents": {
+                            "description": "The hourly price of this option on the spot term, where a spot price is set for it.",
+                            "type": "number"
                           },
                           "machineType": {
                             "type": "string",
@@ -7275,6 +7520,9 @@
                                 },
                                 "vcpuCount": {
                                   "type": "number"
+                                },
+                                "scratchMountPath": {
+                                  "type": "string"
                                 }
                               },
                               "required": [
@@ -7286,6 +7534,10 @@
                               ],
                               "additionalProperties": false
                             }
+                          },
+                          "supportsSpot": {
+                            "type": "boolean",
+                            "description": "Whether this option can be rented on the spot (interruptible) term."
                           }
                         },
                         "required": [
@@ -7300,7 +7552,8 @@
                           "gpuFormFactor",
                           "connectionType",
                           "machineType",
-                          "nodes"
+                          "nodes",
+                          "supportsSpot"
                         ],
                         "additionalProperties": false
                       },
@@ -7342,10 +7595,13 @@
                                   "jp-east-1",
                                   "us-southeast-3",
                                   "eu-west-5",
+                                  "eu-west-6",
                                   "jp-east-2",
                                   "us-west-1",
                                   "us-east-4",
                                   "ca-east-4",
+                                  "us-east-5",
+                                  "us-southeast-4",
                                   "sim-1",
                                   "us-east-3"
                                 ]
@@ -7405,7 +7661,8 @@
                             "type": "string",
                             "enum": [
                               "normal",
-                              "rocev2"
+                              "rocev2",
+                              "shared"
                             ]
                           },
                           "totalAvailable": {
@@ -7422,6 +7679,10 @@
                           "spotOnly": {
                             "description": "Whether this option can only be rented on the spot term.",
                             "type": "boolean"
+                          },
+                          "spotCostPerHourCents": {
+                            "description": "The hourly price of this option on the spot term, where a spot price is set for it.",
+                            "type": "number"
                           },
                           "machineType": {
                             "type": "string",
@@ -7457,6 +7718,10 @@
                               ],
                               "additionalProperties": false
                             }
+                          },
+                          "supportsSpot": {
+                            "type": "boolean",
+                            "description": "Whether this option can be rented on the spot (interruptible) term."
                           }
                         },
                         "required": [
@@ -7471,7 +7736,8 @@
                           "gpuFormFactor",
                           "connectionType",
                           "machineType",
-                          "nodes"
+                          "nodes",
+                          "supportsSpot"
                         ],
                         "additionalProperties": false
                       }
@@ -7847,8 +8113,8 @@
             "schema": {
               "type": "integer",
               "minimum": 1,
-              "maximum": 30,
-              "description": "Also get the discount for this term length, returned as `requestedOption`. Any whole number of days from 1 to 30 where custom reservation lengths are enabled for your account; otherwise one of the standard terms in `options` from `GET /v2/on-demand/reserve-options`."
+              "maximum": 9007199254740991,
+              "description": "Also get the discount for this term length, returned as `requestedOption`. Any whole number of days from 1 to the rental's maximum from `GET /v2/on-demand/rental-reservation-max-term-period`, where custom reservation lengths are enabled for your account; otherwise one of the standard terms in `options` from `GET /v2/on-demand/reserve-options` up to that maximum. The maximum is up to 90 days where supply contracts back the rental, otherwise 30."
             }
           }
         ],
@@ -8170,10 +8436,13 @@
                           "jp-east-1",
                           "us-southeast-3",
                           "eu-west-5",
+                          "eu-west-6",
                           "jp-east-2",
                           "us-west-1",
                           "us-east-4",
                           "ca-east-4",
+                          "us-east-5",
+                          "us-southeast-4",
                           "sim-1",
                           "us-east-3"
                         ]
@@ -8981,10 +9250,13 @@
                       "jp-east-1",
                       "us-southeast-3",
                       "eu-west-5",
+                      "eu-west-6",
                       "jp-east-2",
                       "us-west-1",
                       "us-east-4",
                       "ca-east-4",
+                      "us-east-5",
+                      "us-southeast-4",
                       "sim-1",
                       "us-east-3"
                     ]
@@ -9008,14 +9280,15 @@
                     "type": "string",
                     "enum": [
                       "on-demand",
-                      "reserved"
+                      "reserved",
+                      "spot"
                     ]
                   },
                   "termPeriodDays": {
                     "type": "integer",
                     "minimum": 1,
-                    "maximum": 30,
-                    "description": "Any whole number of days from 1 to 30 where custom reservation lengths are enabled for your account; otherwise one of the standard terms in `options` from `GET /v2/on-demand/reserve-options`."
+                    "maximum": 9007199254740991,
+                    "description": "Any whole number of days from 1 to the rental's maximum from `GET /v2/on-demand/rental-reservation-max-term-period`, where custom reservation lengths are enabled for your account; otherwise one of the standard terms in `options` from `GET /v2/on-demand/reserve-options` up to that maximum. The maximum is up to 90 days where supply contracts back the rental, otherwise 30."
                   },
                   "discountPercentage": {
                     "default": 0,
@@ -9735,10 +10008,13 @@
               "jp-east-1",
               "us-southeast-3",
               "eu-west-5",
+              "eu-west-6",
               "jp-east-2",
               "us-west-1",
               "us-east-4",
               "ca-east-4",
+              "us-east-5",
+              "us-southeast-4",
               "sim-1",
               "us-east-3",
               "uk-central-3",
@@ -9786,7 +10062,8 @@
                 "type": "string",
                 "enum": [
                   "normal",
-                  "rocev2"
+                  "rocev2",
+                  "shared"
                 ]
               },
               {
@@ -9859,6 +10136,19 @@
               "string",
               "null"
             ]
+          },
+          "spotNoticeSeconds": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For a spot rental, the notice it was promised before an interruption, in seconds. Null for other terms and for spot rentals created before this was recorded."
           },
           "currentTerm": {
             "oneOf": [
@@ -10008,6 +10298,49 @@
                   "originalCostPerHour"
                 ],
                 "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "effectiveAt": {
+                    "type": "string",
+                    "format": "date-time",
+                    "example": "2025-01-31T12:00:00.000Z"
+                  },
+                  "termType": {
+                    "type": "string",
+                    "const": "spot"
+                  },
+                  "costPerHour": {
+                    "type": "number"
+                  },
+                  "reservedUntil": {
+                    "type": "null"
+                  },
+                  "reservationEndsAt": {
+                    "type": "null"
+                  },
+                  "termPeriodDays": {
+                    "type": "null"
+                  },
+                  "discountPercentage": {
+                    "type": "null"
+                  },
+                  "originalCostPerHour": {
+                    "type": "null"
+                  }
+                },
+                "required": [
+                  "effectiveAt",
+                  "termType",
+                  "costPerHour",
+                  "reservedUntil",
+                  "reservationEndsAt",
+                  "termPeriodDays",
+                  "discountPercentage",
+                  "originalCostPerHour"
+                ],
+                "additionalProperties": false
               }
             ],
             "type": "object"
@@ -10111,6 +10444,7 @@
           "monitoringEnabled",
           "convertToOnDemandOnExpiry",
           "terminationReason",
+          "spotNoticeSeconds",
           "currentTerm",
           "createdAt",
           "updatedAt",
@@ -10151,6 +10485,13 @@
           },
           "storageGb": {
             "type": "number"
+          },
+          "scratchMountPath": {
+            "description": "Where the guest mounts `storageGb` as a single local scratch disk, separate from the root disk.",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -10159,7 +10500,8 @@
           "vcpuCount",
           "gpuCount",
           "ramGb",
-          "storageGb"
+          "storageGb",
+          "scratchMountPath"
         ],
         "additionalProperties": false,
         "description": "Hardware of one node of a rental, normalised across machine types."
@@ -10175,12 +10517,20 @@
           },
           "user": {
             "type": "string"
+          },
+          "hostname": {
+            "description": "A DNS name that resolves to `host`, where the provider assigns one. Connect on `port` either way.",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
           "host",
           "port",
-          "user"
+          "user",
+          "hostname"
         ],
         "additionalProperties": false,
         "description": "Where to connect to a rental over SSH."
@@ -10438,10 +10788,13 @@
               "jp-east-1",
               "us-southeast-3",
               "eu-west-5",
+              "eu-west-6",
               "jp-east-2",
               "us-west-1",
               "us-east-4",
               "ca-east-4",
+              "us-east-5",
+              "us-southeast-4",
               "sim-1",
               "us-east-3",
               "uk-central-3",
@@ -10489,7 +10842,8 @@
                 "type": "string",
                 "enum": [
                   "normal",
-                  "rocev2"
+                  "rocev2",
+                  "shared"
                 ]
               },
               {
@@ -10562,6 +10916,19 @@
               "string",
               "null"
             ]
+          },
+          "spotNoticeSeconds": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For a spot rental, the notice it was promised before an interruption, in seconds. Null for other terms and for spot rentals created before this was recorded."
           },
           "currentTerm": {
             "oneOf": [
@@ -10680,6 +11047,49 @@
                   "termType": {
                     "type": "string",
                     "const": "private-cloud"
+                  },
+                  "costPerHour": {
+                    "type": "number"
+                  },
+                  "reservedUntil": {
+                    "type": "null"
+                  },
+                  "reservationEndsAt": {
+                    "type": "null"
+                  },
+                  "termPeriodDays": {
+                    "type": "null"
+                  },
+                  "discountPercentage": {
+                    "type": "null"
+                  },
+                  "originalCostPerHour": {
+                    "type": "null"
+                  }
+                },
+                "required": [
+                  "effectiveAt",
+                  "termType",
+                  "costPerHour",
+                  "reservedUntil",
+                  "reservationEndsAt",
+                  "termPeriodDays",
+                  "discountPercentage",
+                  "originalCostPerHour"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "effectiveAt": {
+                    "type": "string",
+                    "format": "date-time",
+                    "example": "2025-01-31T12:00:00.000Z"
+                  },
+                  "termType": {
+                    "type": "string",
+                    "const": "spot"
                   },
                   "costPerHour": {
                     "type": "number"
@@ -10853,6 +11263,7 @@
           "monitoringEnabled",
           "convertToOnDemandOnExpiry",
           "terminationReason",
+          "spotNoticeSeconds",
           "currentTerm",
           "createdAt",
           "updatedAt",
@@ -10867,7 +11278,6 @@
           "monitoringOptOut",
           "spotInterruptAt"
         ],
-        "additionalProperties": false,
         "description": "A GPU rental with its live status."
       },
       "RentalInstance": {
@@ -10880,6 +11290,13 @@
             "type": "string"
           },
           "ssh": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hostname": {
+            "description": "A DNS name that resolves to this node's SSH host, once it resolves.",
             "type": [
               "string",
               "null"
@@ -10902,6 +11319,7 @@
           "instanceRef",
           "phase",
           "ssh",
+          "hostname",
           "internalIp",
           "supportsReboot"
         ],
@@ -11006,10 +11424,13 @@
                   "jp-east-1",
                   "us-southeast-3",
                   "eu-west-5",
+                  "eu-west-6",
                   "jp-east-2",
                   "us-west-1",
                   "us-east-4",
                   "ca-east-4",
+                  "us-east-5",
+                  "us-southeast-4",
                   "sim-1",
                   "us-east-3"
                 ]
@@ -11109,10 +11530,13 @@
                   "jp-east-1",
                   "us-southeast-3",
                   "eu-west-5",
+                  "eu-west-6",
                   "jp-east-2",
                   "us-west-1",
                   "us-east-4",
                   "ca-east-4",
+                  "us-east-5",
+                  "us-southeast-4",
                   "sim-1",
                   "us-east-3"
                 ]
@@ -11292,12 +11716,16 @@
           },
           "private-cloud": {
             "$ref": "#/components/schemas/RentalTermTypeSummary"
+          },
+          "spot": {
+            "$ref": "#/components/schemas/RentalTermTypeSummary"
           }
         },
         "required": [
           "on-demand",
           "reserved",
-          "private-cloud"
+          "private-cloud",
+          "spot"
         ],
         "additionalProperties": false,
         "description": "Active rental totals for each term type."
@@ -11349,7 +11777,7 @@
             "const": "terminated"
           },
           "rental": {
-            "$ref": "#/components/schemas/HistoricalRental"
+            "$ref": "#/components/schemas/TerminatedRental"
           }
         },
         "required": [
@@ -11359,7 +11787,7 @@
         "additionalProperties": false,
         "description": "A rental lookup that found a rental that has ended."
       },
-      "HistoricalRental": {
+      "TerminatedRental": {
         "type": "object",
         "properties": {
           "rentalId": {
@@ -11411,10 +11839,13 @@
               "jp-east-1",
               "us-southeast-3",
               "eu-west-5",
+              "eu-west-6",
               "jp-east-2",
               "us-west-1",
               "us-east-4",
               "ca-east-4",
+              "us-east-5",
+              "us-southeast-4",
               "sim-1",
               "us-east-3",
               "uk-central-3",
@@ -11462,7 +11893,8 @@
                 "type": "string",
                 "enum": [
                   "normal",
-                  "rocev2"
+                  "rocev2",
+                  "shared"
                 ]
               },
               {
@@ -11535,6 +11967,19 @@
               "string",
               "null"
             ]
+          },
+          "spotNoticeSeconds": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For a spot rental, the notice it was promised before an interruption, in seconds. Null for other terms and for spot rentals created before this was recorded."
           },
           "currentTerm": {
             "oneOf": [
@@ -11684,6 +12129,599 @@
                   "originalCostPerHour"
                 ],
                 "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "effectiveAt": {
+                    "type": "string",
+                    "format": "date-time",
+                    "example": "2025-01-31T12:00:00.000Z"
+                  },
+                  "termType": {
+                    "type": "string",
+                    "const": "spot"
+                  },
+                  "costPerHour": {
+                    "type": "number"
+                  },
+                  "reservedUntil": {
+                    "type": "null"
+                  },
+                  "reservationEndsAt": {
+                    "type": "null"
+                  },
+                  "termPeriodDays": {
+                    "type": "null"
+                  },
+                  "discountPercentage": {
+                    "type": "null"
+                  },
+                  "originalCostPerHour": {
+                    "type": "null"
+                  }
+                },
+                "required": [
+                  "effectiveAt",
+                  "termType",
+                  "costPerHour",
+                  "reservedUntil",
+                  "reservationEndsAt",
+                  "termPeriodDays",
+                  "discountPercentage",
+                  "originalCostPerHour"
+                ],
+                "additionalProperties": false
+              }
+            ],
+            "type": "object"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2025-01-31T12:00:00.000Z"
+          },
+          "updatedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "example": "2025-01-31T12:00:00.000Z"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "startedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "example": "2025-01-31T12:00:00.000Z"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "terminatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2025-01-31T12:00:00.000Z"
+          },
+          "userId": {
+            "type": "string"
+          },
+          "orgId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdBy": {
+            "$ref": "#/components/schemas/RentalCreator"
+          },
+          "privateCluster": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PrivateCluster"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "managedCluster": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ManagedClusterRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "Terminated",
+              "Failed"
+            ]
+          },
+          "totalCost": {
+            "type": "number"
+          },
+          "spotInterruption": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SpotInterruption"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The interruption that ended a spot rental. Null when the rental was never interrupted."
+          }
+        },
+        "required": [
+          "rentalId",
+          "name",
+          "label",
+          "rentalType",
+          "region",
+          "gpuType",
+          "gpuCount",
+          "gpuFormFactor",
+          "connectionType",
+          "ethernetVariant",
+          "nodes",
+          "sshEndpoints",
+          "networkInterfaces",
+          "portMappings",
+          "supportsPortForwarding",
+          "exposedPorts",
+          "supportsCustomPorts",
+          "supportsMultipleSshKeys",
+          "supportsSshKeyUpdates",
+          "attachedStorage",
+          "supportsAttachedStorage",
+          "monitoringEnabled",
+          "convertToOnDemandOnExpiry",
+          "terminationReason",
+          "spotNoticeSeconds",
+          "currentTerm",
+          "createdAt",
+          "updatedAt",
+          "startedAt",
+          "terminatedAt",
+          "userId",
+          "orgId",
+          "createdBy",
+          "privateCluster",
+          "managedCluster",
+          "status",
+          "totalCost",
+          "spotInterruption"
+        ],
+        "additionalProperties": false,
+        "description": "A GPU rental that has ended, with its total cost and how it ended."
+      },
+      "SpotInterruption": {
+        "type": "object",
+        "properties": {
+          "interruptAt": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2025-01-31T12:00:00.000Z",
+            "description": "When the interruption was scheduled to end the rental."
+          },
+          "interruptedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "example": "2025-01-31T12:00:00.000Z"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the rental was actually terminated by the interruption. Null if it never ran to completion."
+          }
+        },
+        "required": [
+          "interruptAt",
+          "interruptedAt"
+        ],
+        "additionalProperties": false,
+        "description": "A capacity recall that interrupted a spot rental."
+      },
+      "HistoricalRental": {
+        "type": "object",
+        "properties": {
+          "rentalId": {
+            "type": "string"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rentalType": {
+            "type": "string",
+            "enum": [
+              "virtual-machine",
+              "bare-metal"
+            ]
+          },
+          "region": {
+            "type": "string",
+            "enum": [
+              "us-central-1",
+              "us-central-2",
+              "eu-north-2",
+              "eu-west-2",
+              "eu-north-4",
+              "eu-north-5",
+              "us-east-1",
+              "us-east-2",
+              "ca-east-3",
+              "eu-north-6",
+              "eu-north-7",
+              "eu-north-8",
+              "eu-north-9",
+              "ca-west-1",
+              "ca-east-1",
+              "us-central-3",
+              "us-southeast-1",
+              "me-central-1",
+              "ca-east-2",
+              "eu-west-1",
+              "us-southeast-2",
+              "jp-east-1",
+              "us-southeast-3",
+              "eu-west-5",
+              "eu-west-6",
+              "jp-east-2",
+              "us-west-1",
+              "us-east-4",
+              "ca-east-4",
+              "us-east-5",
+              "us-southeast-4",
+              "sim-1",
+              "us-east-3",
+              "uk-central-3",
+              "uk-southeast-3",
+              "eu-southwest-3",
+              "eu-southwest-3-1",
+              "eu-west-3",
+              "eu-west-4",
+              "private-cloud"
+            ]
+          },
+          "gpuType": {
+            "type": "string",
+            "enum": [
+              "h100",
+              "h200",
+              "b200",
+              "b300",
+              "rtx-6000-pro"
+            ]
+          },
+          "gpuCount": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "gpuFormFactor": {
+            "type": "string",
+            "enum": [
+              "sxm5",
+              "sxm6",
+              "pcie"
+            ]
+          },
+          "connectionType": {
+            "type": "string",
+            "enum": [
+              "infiniband",
+              "ethernet"
+            ]
+          },
+          "ethernetVariant": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "normal",
+                  "rocev2",
+                  "shared"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "nodes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RentalNode"
+            }
+          },
+          "sshEndpoints": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SshEndpoint"
+            }
+          },
+          "networkInterfaces": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NetworkInterface"
+            }
+          },
+          "portMappings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PortMapping"
+            }
+          },
+          "supportsPortForwarding": {
+            "type": "boolean"
+          },
+          "exposedPorts": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "supportsCustomPorts": {
+            "type": "boolean"
+          },
+          "supportsMultipleSshKeys": {
+            "type": "boolean"
+          },
+          "supportsSshKeyUpdates": {
+            "type": "boolean"
+          },
+          "attachedStorage": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AttachedStorage"
+            }
+          },
+          "supportsAttachedStorage": {
+            "type": "boolean"
+          },
+          "monitoringEnabled": {
+            "type": "boolean"
+          },
+          "convertToOnDemandOnExpiry": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "terminationReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "spotNoticeSeconds": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For a spot rental, the notice it was promised before an interruption, in seconds. Null for other terms and for spot rentals created before this was recorded."
+          },
+          "currentTerm": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "effectiveAt": {
+                    "type": "string",
+                    "format": "date-time",
+                    "example": "2025-01-31T12:00:00.000Z"
+                  },
+                  "termType": {
+                    "type": "string",
+                    "const": "on-demand"
+                  },
+                  "costPerHour": {
+                    "type": "number"
+                  },
+                  "reservedUntil": {
+                    "type": "null"
+                  },
+                  "reservationEndsAt": {
+                    "type": "null"
+                  },
+                  "termPeriodDays": {
+                    "type": "null"
+                  },
+                  "discountPercentage": {
+                    "type": "null"
+                  },
+                  "originalCostPerHour": {
+                    "type": "null"
+                  }
+                },
+                "required": [
+                  "effectiveAt",
+                  "termType",
+                  "costPerHour",
+                  "reservedUntil",
+                  "reservationEndsAt",
+                  "termPeriodDays",
+                  "discountPercentage",
+                  "originalCostPerHour"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "effectiveAt": {
+                    "type": "string",
+                    "format": "date-time",
+                    "example": "2025-01-31T12:00:00.000Z"
+                  },
+                  "termType": {
+                    "type": "string",
+                    "const": "reserved"
+                  },
+                  "costPerHour": {
+                    "type": "number"
+                  },
+                  "reservedUntil": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "date-time",
+                        "example": "2025-01-31T12:00:00.000Z"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "reservationEndsAt": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "date-time",
+                        "example": "2025-01-31T12:00:00.000Z"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "termPeriodDays": {
+                    "type": "number"
+                  },
+                  "discountPercentage": {
+                    "type": "number"
+                  },
+                  "originalCostPerHour": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "effectiveAt",
+                  "termType",
+                  "costPerHour",
+                  "reservedUntil",
+                  "reservationEndsAt",
+                  "termPeriodDays",
+                  "discountPercentage",
+                  "originalCostPerHour"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "effectiveAt": {
+                    "type": "string",
+                    "format": "date-time",
+                    "example": "2025-01-31T12:00:00.000Z"
+                  },
+                  "termType": {
+                    "type": "string",
+                    "const": "private-cloud"
+                  },
+                  "costPerHour": {
+                    "type": "number"
+                  },
+                  "reservedUntil": {
+                    "type": "null"
+                  },
+                  "reservationEndsAt": {
+                    "type": "null"
+                  },
+                  "termPeriodDays": {
+                    "type": "null"
+                  },
+                  "discountPercentage": {
+                    "type": "null"
+                  },
+                  "originalCostPerHour": {
+                    "type": "null"
+                  }
+                },
+                "required": [
+                  "effectiveAt",
+                  "termType",
+                  "costPerHour",
+                  "reservedUntil",
+                  "reservationEndsAt",
+                  "termPeriodDays",
+                  "discountPercentage",
+                  "originalCostPerHour"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "effectiveAt": {
+                    "type": "string",
+                    "format": "date-time",
+                    "example": "2025-01-31T12:00:00.000Z"
+                  },
+                  "termType": {
+                    "type": "string",
+                    "const": "spot"
+                  },
+                  "costPerHour": {
+                    "type": "number"
+                  },
+                  "reservedUntil": {
+                    "type": "null"
+                  },
+                  "reservationEndsAt": {
+                    "type": "null"
+                  },
+                  "termPeriodDays": {
+                    "type": "null"
+                  },
+                  "discountPercentage": {
+                    "type": "null"
+                  },
+                  "originalCostPerHour": {
+                    "type": "null"
+                  }
+                },
+                "required": [
+                  "effectiveAt",
+                  "termType",
+                  "costPerHour",
+                  "reservedUntil",
+                  "reservationEndsAt",
+                  "termPeriodDays",
+                  "discountPercentage",
+                  "originalCostPerHour"
+                ],
+                "additionalProperties": false
               }
             ],
             "type": "object"
@@ -11790,6 +12828,7 @@
           "monitoringEnabled",
           "convertToOnDemandOnExpiry",
           "terminationReason",
+          "spotNoticeSeconds",
           "currentTerm",
           "createdAt",
           "updatedAt",
@@ -12141,6 +13180,22 @@
         "additionalProperties": false,
         "description": "Result of an operation that returns no payload."
       },
+      "RentalReservationMaxTermPeriod": {
+        "type": "object",
+        "properties": {
+          "maxTermPeriodDays": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "The longest `termPeriodDays` a new reservation of this rental accepts: up to 90 where supply contracts back it, otherwise 30."
+          }
+        },
+        "required": [
+          "maxTermPeriodDays"
+        ],
+        "additionalProperties": false,
+        "description": "How long a new reservation of a rental can run."
+      },
       "CurrentUser": {
         "type": "object",
         "properties": {
@@ -12388,6 +13443,45 @@
               }
             ]
           },
+          "scopes": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "inference:use",
+                    "compute:read",
+                    "compute:write",
+                    "billing:read",
+                    "billing:write"
+                  ]
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the key may do. Null for a key issued before scopes existed, which holds inference:use, compute:read, compute:write, billing:read."
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expiresAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "example": "2025-01-31T12:00:00.000Z"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "organizationMember": {
             "$ref": "#/components/schemas/OrganizationMember"
           }
@@ -12398,7 +13492,10 @@
           "orgId",
           "last4",
           "createdAt",
-          "revokedAt"
+          "revokedAt",
+          "scopes",
+          "name",
+          "expiresAt"
         ],
         "additionalProperties": false,
         "description": "An issued API key. The secret itself is only ever returned at creation."
