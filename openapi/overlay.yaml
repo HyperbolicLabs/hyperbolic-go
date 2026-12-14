@@ -127,6 +127,12 @@ actions:
   - target: "$.components.schemas.HistoricalRental.properties.currentTerm.oneOf[1].properties.termPeriodDays"
     update:
       type: integer
+  - target: "$.components.schemas.TerminatedRental.properties.exposedPorts.items"
+    update:
+      type: integer
+  - target: "$.components.schemas.TerminatedRental.properties.currentTerm.oneOf[1].properties.termPeriodDays"
+    update:
+      type: integer
   - target: "$.components.schemas.ReservationExtensionOption.properties.termPeriodDays"
     update:
       type: integer
@@ -270,6 +276,8 @@ actions:
     remove: true
   - target: "$.components.schemas.HistoricalRental.properties.region.enum"
     remove: true
+  - target: "$.components.schemas.TerminatedRental.properties.region.enum"
+    remove: true
   # GPU types are closed enums. Like regions, they are added often, so the
   # SDK takes and returns any string rather than needing a release for each
   # new one. Rental options list the types an account can rent.
@@ -288,4 +296,6 @@ actions:
   - target: "$.components.schemas.RentalWithStatus.properties.gpuType.enum"
     remove: true
   - target: "$.components.schemas.HistoricalRental.properties.gpuType.enum"
+    remove: true
+  - target: "$.components.schemas.TerminatedRental.properties.gpuType.enum"
     remove: true

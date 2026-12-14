@@ -13,16 +13,19 @@
         "cpuModel": "sample",
         "gpuCount": 7,
         "ramGb": 7,
+        "scratchMountPath": "sample",
         "storageGb": 7,
         "vcpuCount": 7
       }
     ],
     "region": "sample",
     "spotAvailable": 7,
+    "spotCostPerHourCents": 7.5,
     "spotNoticeSeconds": 7,
     "spotOnly": true,
     "supportsCustomPorts": true,
     "supportsMultipleSshKeys": true,
+    "supportsSpot": true,
     "supportsSshKeyUpdates": true,
     "totalAvailable": 7
   }

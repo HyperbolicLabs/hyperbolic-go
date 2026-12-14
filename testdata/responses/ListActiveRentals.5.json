@@ -29,7 +29,7 @@
         "termPeriodDays": null,
         "termType": "private-cloud"
       },
-      "ethernetVariant": "normal",
+      "ethernetVariant": "shared",
       "exposedPorts": [
         7
       ],
@@ -48,6 +48,7 @@
             "scratchDiskGb": 7,
             "vcpuCount": 7
           },
+          "hostname": "sample",
           "instanceRef": "sample",
           "internalIp": "sample",
           "phase": "sample",
@@ -75,6 +76,7 @@
           "cpuModel": "sample",
           "gpuCount": 7,
           "ramGb": 7,
+          "scratchMountPath": "sample",
           "storageGb": 7,
           "vcpuCount": 7.5
         }
@@ -105,9 +107,11 @@
       "rentalId": "sample",
       "rentalType": "virtual-machine",
       "spotInterruptAt": "2026-10-21T07:00:00Z",
+      "spotNoticeSeconds": 7,
       "sshEndpoints": [
         {
           "host": "sample",
+          "hostname": "sample",
           "port": 7,
           "user": "sample"
         }

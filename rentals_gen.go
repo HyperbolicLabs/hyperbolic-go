@@ -493,6 +493,9 @@ type ActiveRentalSummaryByTermType struct {
 
 	// Reserved How many active rentals are on one term type, and their summed hourly cost in cents.
 	Reserved RentalTermTypeSummary `json:"reserved"`
+
+	// Spot How many active rentals are on one term type, and their summed hourly cost in cents.
+	Spot RentalTermTypeSummary `json:"spot"`
 }
 
 // ActiveRentalsPage One numbered page of active rentals, most recently started first.
@@ -541,6 +544,9 @@ type BareMetalOption struct {
 	// SpotAvailable GPUs a new spot rental of this option can still claim, where the provider reports spot capacity.
 	SpotAvailable *int `json:"spotAvailable,omitempty"`
 
+	// SpotCostPerHourCents The hourly price of this option on the spot term, where a spot price is set for it.
+	SpotCostPerHourCents *float64 `json:"spotCostPerHourCents,omitempty"`
+
 	// SpotNoticeSeconds The shortest notice a new spot rental of this option would get before an interruption.
 	SpotNoticeSeconds *int `json:"spotNoticeSeconds,omitempty"`
 
@@ -548,8 +554,11 @@ type BareMetalOption struct {
 	SpotOnly                *bool `json:"spotOnly,omitempty"`
 	SupportsCustomPorts     bool  `json:"supportsCustomPorts"`
 	SupportsMultipleSSHKeys bool  `json:"supportsMultipleSshKeys"`
-	SupportsSSHKeyUpdates   bool  `json:"supportsSshKeyUpdates"`
-	TotalAvailable          *int  `json:"totalAvailable,omitempty"`
+
+	// SupportsSpot Whether this option can be rented on the spot (interruptible) term.
+	SupportsSpot          bool `json:"supportsSpot"`
+	SupportsSSHKeyUpdates bool `json:"supportsSshKeyUpdates"`
+	TotalAvailable        *int `json:"totalAvailable,omitempty"`
 }
 
 // BareMetalOptionMachineType defines model for BareMetalOption.MachineType.
@@ -696,6 +705,7 @@ type EthernetVariant string
 const (
 	EthernetVariantNormal EthernetVariant = "normal"
 	EthernetVariantRocev2 EthernetVariant = "rocev2"
+	EthernetVariantShared EthernetVariant = "shared"
 )
 
 // Valid indicates whether the value is a known member of the EthernetVariant enum.
@@ -704,6 +714,8 @@ func (e EthernetVariant) Valid() bool {
 	case EthernetVariantNormal:
 		return true
 	case EthernetVariantRocev2:
+		return true
+	case EthernetVariantShared:
 		return true
 	default:
 		return false
@@ -781,33 +793,36 @@ type HistoricalRental struct {
 	CreatedAt time.Time `json:"createdAt"`
 
 	// CreatedBy The user who created a rental.
-	CreatedBy               RentalCreator                        `json:"createdBy"`
-	CurrentTerm             RentalTerm                           `json:"currentTerm"`
-	EthernetVariant         nullable.Nullable[EthernetVariant]   `json:"ethernetVariant"`
-	ExposedPorts            []int                                `json:"exposedPorts"`
-	GPUCount                int                                  `json:"gpuCount"`
-	GPUFormFactor           GPUFormFactor                        `json:"gpuFormFactor"`
-	GPUType                 string                               `json:"gpuType"`
-	Label                   nullable.Nullable[string]            `json:"label"`
-	ManagedCluster          nullable.Nullable[ManagedClusterRef] `json:"managedCluster"`
-	MonitoringEnabled       bool                                 `json:"monitoringEnabled"`
-	Name                    nullable.Nullable[string]            `json:"name"`
-	NetworkInterfaces       []NetworkInterface                   `json:"networkInterfaces"`
-	Nodes                   []RentalNode                         `json:"nodes"`
-	OrgID                   nullable.Nullable[string]            `json:"orgId"`
-	PortMappings            []PortMapping                        `json:"portMappings"`
-	PrivateCluster          nullable.Nullable[PrivateCluster]    `json:"privateCluster"`
-	Region                  string                               `json:"region"`
-	RentalID                string                               `json:"rentalId"`
-	RentalType              RentalType                           `json:"rentalType"`
-	SSHEndpoints            []SSHEndpoint                        `json:"sshEndpoints"`
-	StartedAt               nullable.Nullable[time.Time]         `json:"startedAt"`
-	Status                  RentalStatus                         `json:"status"`
-	SupportsAttachedStorage bool                                 `json:"supportsAttachedStorage"`
-	SupportsCustomPorts     bool                                 `json:"supportsCustomPorts"`
-	SupportsMultipleSSHKeys bool                                 `json:"supportsMultipleSshKeys"`
-	SupportsPortForwarding  bool                                 `json:"supportsPortForwarding"`
-	SupportsSSHKeyUpdates   bool                                 `json:"supportsSshKeyUpdates"`
+	CreatedBy         RentalCreator                        `json:"createdBy"`
+	CurrentTerm       RentalTerm                           `json:"currentTerm"`
+	EthernetVariant   nullable.Nullable[EthernetVariant]   `json:"ethernetVariant"`
+	ExposedPorts      []int                                `json:"exposedPorts"`
+	GPUCount          int                                  `json:"gpuCount"`
+	GPUFormFactor     GPUFormFactor                        `json:"gpuFormFactor"`
+	GPUType           string                               `json:"gpuType"`
+	Label             nullable.Nullable[string]            `json:"label"`
+	ManagedCluster    nullable.Nullable[ManagedClusterRef] `json:"managedCluster"`
+	MonitoringEnabled bool                                 `json:"monitoringEnabled"`
+	Name              nullable.Nullable[string]            `json:"name"`
+	NetworkInterfaces []NetworkInterface                   `json:"networkInterfaces"`
+	Nodes             []RentalNode                         `json:"nodes"`
+	OrgID             nullable.Nullable[string]            `json:"orgId"`
+	PortMappings      []PortMapping                        `json:"portMappings"`
+	PrivateCluster    nullable.Nullable[PrivateCluster]    `json:"privateCluster"`
+	Region            string                               `json:"region"`
+	RentalID          string                               `json:"rentalId"`
+	RentalType        RentalType                           `json:"rentalType"`
+
+	// SpotNoticeSeconds For a spot rental, the notice it was promised before an interruption, in seconds. Null for other terms and for spot rentals created before this was recorded.
+	SpotNoticeSeconds       nullable.Nullable[int]       `json:"spotNoticeSeconds"`
+	SSHEndpoints            []SSHEndpoint                `json:"sshEndpoints"`
+	StartedAt               nullable.Nullable[time.Time] `json:"startedAt"`
+	Status                  RentalStatus                 `json:"status"`
+	SupportsAttachedStorage bool                         `json:"supportsAttachedStorage"`
+	SupportsCustomPorts     bool                         `json:"supportsCustomPorts"`
+	SupportsMultipleSSHKeys bool                         `json:"supportsMultipleSshKeys"`
+	SupportsPortForwarding  bool                         `json:"supportsPortForwarding"`
+	SupportsSSHKeyUpdates   bool                         `json:"supportsSshKeyUpdates"`
 
 	// TerminatedAt Example: 2025-01-31T12:00:00.000Z
 	TerminatedAt      time.Time                    `json:"terminatedAt"`
@@ -982,36 +997,39 @@ type Rental struct {
 	CreatedAt time.Time `json:"createdAt"`
 
 	// CreatedBy The user who created a rental.
-	CreatedBy               RentalCreator                        `json:"createdBy"`
-	CurrentTerm             RentalTerm                           `json:"currentTerm"`
-	EthernetVariant         nullable.Nullable[EthernetVariant]   `json:"ethernetVariant"`
-	ExposedPorts            []int                                `json:"exposedPorts"`
-	GPUCount                int                                  `json:"gpuCount"`
-	GPUFormFactor           GPUFormFactor                        `json:"gpuFormFactor"`
-	GPUType                 string                               `json:"gpuType"`
-	Label                   nullable.Nullable[string]            `json:"label"`
-	ManagedCluster          nullable.Nullable[ManagedClusterRef] `json:"managedCluster"`
-	MonitoringEnabled       bool                                 `json:"monitoringEnabled"`
-	Name                    nullable.Nullable[string]            `json:"name"`
-	NetworkInterfaces       []NetworkInterface                   `json:"networkInterfaces"`
-	Nodes                   []RentalNode                         `json:"nodes"`
-	OrgID                   nullable.Nullable[string]            `json:"orgId"`
-	PortMappings            []PortMapping                        `json:"portMappings"`
-	PrivateCluster          nullable.Nullable[PrivateCluster]    `json:"privateCluster"`
-	Region                  string                               `json:"region"`
-	RentalID                string                               `json:"rentalId"`
-	RentalType              RentalType                           `json:"rentalType"`
-	SSHEndpoints            []SSHEndpoint                        `json:"sshEndpoints"`
-	StartedAt               nullable.Nullable[time.Time]         `json:"startedAt"`
-	SupportsAttachedStorage bool                                 `json:"supportsAttachedStorage"`
-	SupportsCustomPorts     bool                                 `json:"supportsCustomPorts"`
-	SupportsMultipleSSHKeys bool                                 `json:"supportsMultipleSshKeys"`
-	SupportsPortForwarding  bool                                 `json:"supportsPortForwarding"`
-	SupportsSSHKeyUpdates   bool                                 `json:"supportsSshKeyUpdates"`
-	TerminatedAt            nullable.Nullable[time.Time]         `json:"terminatedAt"`
-	TerminationReason       nullable.Nullable[string]            `json:"terminationReason"`
-	UpdatedAt               nullable.Nullable[time.Time]         `json:"updatedAt"`
-	UserID                  string                               `json:"userId"`
+	CreatedBy         RentalCreator                        `json:"createdBy"`
+	CurrentTerm       RentalTerm                           `json:"currentTerm"`
+	EthernetVariant   nullable.Nullable[EthernetVariant]   `json:"ethernetVariant"`
+	ExposedPorts      []int                                `json:"exposedPorts"`
+	GPUCount          int                                  `json:"gpuCount"`
+	GPUFormFactor     GPUFormFactor                        `json:"gpuFormFactor"`
+	GPUType           string                               `json:"gpuType"`
+	Label             nullable.Nullable[string]            `json:"label"`
+	ManagedCluster    nullable.Nullable[ManagedClusterRef] `json:"managedCluster"`
+	MonitoringEnabled bool                                 `json:"monitoringEnabled"`
+	Name              nullable.Nullable[string]            `json:"name"`
+	NetworkInterfaces []NetworkInterface                   `json:"networkInterfaces"`
+	Nodes             []RentalNode                         `json:"nodes"`
+	OrgID             nullable.Nullable[string]            `json:"orgId"`
+	PortMappings      []PortMapping                        `json:"portMappings"`
+	PrivateCluster    nullable.Nullable[PrivateCluster]    `json:"privateCluster"`
+	Region            string                               `json:"region"`
+	RentalID          string                               `json:"rentalId"`
+	RentalType        RentalType                           `json:"rentalType"`
+
+	// SpotNoticeSeconds For a spot rental, the notice it was promised before an interruption, in seconds. Null for other terms and for spot rentals created before this was recorded.
+	SpotNoticeSeconds       nullable.Nullable[int]       `json:"spotNoticeSeconds"`
+	SSHEndpoints            []SSHEndpoint                `json:"sshEndpoints"`
+	StartedAt               nullable.Nullable[time.Time] `json:"startedAt"`
+	SupportsAttachedStorage bool                         `json:"supportsAttachedStorage"`
+	SupportsCustomPorts     bool                         `json:"supportsCustomPorts"`
+	SupportsMultipleSSHKeys bool                         `json:"supportsMultipleSshKeys"`
+	SupportsPortForwarding  bool                         `json:"supportsPortForwarding"`
+	SupportsSSHKeyUpdates   bool                         `json:"supportsSshKeyUpdates"`
+	TerminatedAt            nullable.Nullable[time.Time] `json:"terminatedAt"`
+	TerminationReason       nullable.Nullable[string]    `json:"terminationReason"`
+	UpdatedAt               nullable.Nullable[time.Time] `json:"updatedAt"`
+	UserID                  string                       `json:"userId"`
 }
 
 // RentalCreator The user who created a rental.
@@ -1032,12 +1050,15 @@ type RentalHistoryPage struct {
 // RentalInstance The live state of one node of a running rental.
 type RentalInstance struct {
 	// ActualResources The hardware one node actually booted with, as its host reported it.
-	ActualResources *RentalInstanceResources  `json:"actualResources,omitempty"`
-	InstanceRef     string                    `json:"instanceRef"`
-	InternalIP      nullable.Nullable[string] `json:"internalIp"`
-	Phase           string                    `json:"phase"`
-	SSH             nullable.Nullable[string] `json:"ssh"`
-	SupportsReboot  bool                      `json:"supportsReboot"`
+	ActualResources *RentalInstanceResources `json:"actualResources,omitempty"`
+
+	// Hostname A DNS name that resolves to this node's SSH host, once it resolves.
+	Hostname       nullable.Nullable[string] `json:"hostname"`
+	InstanceRef    string                    `json:"instanceRef"`
+	InternalIP     nullable.Nullable[string] `json:"internalIp"`
+	Phase          string                    `json:"phase"`
+	SSH            nullable.Nullable[string] `json:"ssh"`
+	SupportsReboot bool                      `json:"supportsReboot"`
 }
 
 // RentalInstanceReboot Confirmation that a node of a rental is rebooting.
@@ -1167,12 +1188,15 @@ func (t *RentalLookup) UnmarshalJSON(b []byte) error {
 
 // RentalNode Hardware of one node of a rental, normalised across machine types.
 type RentalNode struct {
-	CPUCount  nullable.Nullable[float64] `json:"cpuCount"`
-	CPUModel  string                     `json:"cpuModel"`
-	GPUCount  int                        `json:"gpuCount"`
-	RAMGb     int                        `json:"ramGb"`
-	StorageGb int                        `json:"storageGb"`
-	VcpuCount nullable.Nullable[float64] `json:"vcpuCount"`
+	CPUCount nullable.Nullable[float64] `json:"cpuCount"`
+	CPUModel string                     `json:"cpuModel"`
+	GPUCount int                        `json:"gpuCount"`
+	RAMGb    int                        `json:"ramGb"`
+
+	// ScratchMountPath Where the guest mounts `storageGb` as a single local scratch disk, separate from the root disk.
+	ScratchMountPath nullable.Nullable[string]  `json:"scratchMountPath"`
+	StorageGb        int                        `json:"storageGb"`
+	VcpuCount        nullable.Nullable[float64] `json:"vcpuCount"`
 }
 
 // RentalOption defines model for RentalOption.
@@ -1424,6 +1448,40 @@ func (t *RentalTerm) MergePrivateCloudTerm(v PrivateCloudTerm) error {
 	return err
 }
 
+// AsSpotTerm returns the union data inside the RentalTerm as a SpotTerm
+func (t RentalTerm) AsSpotTerm() (SpotTerm, error) {
+	var body SpotTerm
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromSpotTerm overwrites any union data inside the RentalTerm as the provided SpotTerm
+func (t *RentalTerm) FromSpotTerm(v SpotTerm) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"termType":"spot"}`))
+	t.union = b
+	return err
+}
+
+// MergeSpotTerm performs a merge with any union data inside the RentalTerm, using the provided SpotTerm
+func (t *RentalTerm) MergeSpotTerm(v SpotTerm) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"termType":"spot"}`))
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
 func (t RentalTerm) Discriminator() (string, error) {
 	var discriminator struct {
 		Discriminator string `json:"termType"`
@@ -1444,6 +1502,8 @@ func (t RentalTerm) ValueByDiscriminator() (any, error) {
 		return t.AsPrivateCloudTerm()
 	case "reserved":
 		return t.AsReservedTerm()
+	case "spot":
+		return t.AsSpotTerm()
 	default:
 		return nil, errors.New("unknown discriminator value: " + discriminator)
 	}
@@ -1527,7 +1587,10 @@ type RentalWithStatus struct {
 	RentalType        RentalType                        `json:"rentalType"`
 
 	// SpotInterruptAt When a spot rental's scheduled interruption ends it: the capacity is needed back and the rental is terminated at this time. Null when no interruption is scheduled.
-	SpotInterruptAt         nullable.Nullable[time.Time] `json:"spotInterruptAt"`
+	SpotInterruptAt nullable.Nullable[time.Time] `json:"spotInterruptAt"`
+
+	// SpotNoticeSeconds For a spot rental, the notice it was promised before an interruption, in seconds. Null for other terms and for spot rentals created before this was recorded.
+	SpotNoticeSeconds       nullable.Nullable[int]       `json:"spotNoticeSeconds"`
 	SSHEndpoints            []SSHEndpoint                `json:"sshEndpoints"`
 	StartedAt               nullable.Nullable[time.Time] `json:"startedAt"`
 	Status                  RentalStatus                 `json:"status"`
@@ -1663,11 +1726,57 @@ type SetRentalMonitoringOptOutParams struct {
 	RentalID         string `json:"rentalId"`
 }
 
+// SpotInterruption A capacity recall that interrupted a spot rental.
+type SpotInterruption struct {
+	// InterruptAt When the interruption was scheduled to end the rental.
+	//
+	// Example: 2025-01-31T12:00:00.000Z
+	InterruptAt time.Time `json:"interruptAt"`
+
+	// InterruptedAt When the rental was actually terminated by the interruption. Null if it never ran to completion.
+	InterruptedAt nullable.Nullable[time.Time] `json:"interruptedAt"`
+}
+
+// SpotTerm defines model for SpotTerm.
+type SpotTerm struct {
+	CostPerHour        float64                `json:"costPerHour"`
+	DiscountPercentage nullable.Nullable[any] `json:"discountPercentage"`
+
+	// EffectiveAt Example: 2025-01-31T12:00:00.000Z
+	EffectiveAt         time.Time              `json:"effectiveAt"`
+	OriginalCostPerHour nullable.Nullable[any] `json:"originalCostPerHour"`
+	ReservationEndsAt   nullable.Nullable[any] `json:"reservationEndsAt"`
+	ReservedUntil       nullable.Nullable[any] `json:"reservedUntil"`
+	TermPeriodDays      nullable.Nullable[any] `json:"termPeriodDays"`
+	TermType            SpotTermTermType       `json:"termType"`
+}
+
+// SpotTermTermType defines model for SpotTerm.TermType.
+type SpotTermTermType string
+
+// Defines values for SpotTermTermType.
+const (
+	SpotTermTermTypeSpot SpotTermTermType = "spot"
+)
+
+// Valid indicates whether the value is a known member of the SpotTermTermType enum.
+func (e SpotTermTermType) Valid() bool {
+	switch e {
+	case SpotTermTermTypeSpot:
+		return true
+	default:
+		return false
+	}
+}
+
 // SSHEndpoint Where to connect to a rental over SSH.
 type SSHEndpoint struct {
 	Host string `json:"host"`
-	Port int    `json:"port"`
-	User string `json:"user"`
+
+	// Hostname A DNS name that resolves to `host`, where the provider assigns one. Connect on `port` either way.
+	Hostname nullable.Nullable[string] `json:"hostname"`
+	Port     int                       `json:"port"`
+	User     string                    `json:"user"`
 }
 
 // StorageVolumeChoice Bare metal only.
@@ -1745,6 +1854,7 @@ const (
 	TermTypeOnDemand     TermType = "on-demand"
 	TermTypePrivateCloud TermType = "private-cloud"
 	TermTypeReserved     TermType = "reserved"
+	TermTypeSpot         TermType = "spot"
 )
 
 // Valid indicates whether the value is a known member of the TermType enum.
@@ -1755,6 +1865,8 @@ func (e TermType) Valid() bool {
 	case TermTypePrivateCloud:
 		return true
 	case TermTypeReserved:
+		return true
+	case TermTypeSpot:
 		return true
 	default:
 		return false
@@ -1767,10 +1879,62 @@ type TerminateRentalParams struct {
 	RentalID string  `json:"rentalId"`
 }
 
+// TerminatedRental A GPU rental that has ended, with its total cost and how it ended.
+type TerminatedRental struct {
+	AttachedStorage           []AttachedStorage       `json:"attachedStorage"`
+	ConnectionType            ConnectionType          `json:"connectionType"`
+	ConvertToOnDemandOnExpiry nullable.Nullable[bool] `json:"convertToOnDemandOnExpiry"`
+
+	// CreatedAt Example: 2025-01-31T12:00:00.000Z
+	CreatedAt time.Time `json:"createdAt"`
+
+	// CreatedBy The user who created a rental.
+	CreatedBy         RentalCreator                        `json:"createdBy"`
+	CurrentTerm       RentalTerm                           `json:"currentTerm"`
+	EthernetVariant   nullable.Nullable[EthernetVariant]   `json:"ethernetVariant"`
+	ExposedPorts      []int                                `json:"exposedPorts"`
+	GPUCount          int                                  `json:"gpuCount"`
+	GPUFormFactor     GPUFormFactor                        `json:"gpuFormFactor"`
+	GPUType           string                               `json:"gpuType"`
+	Label             nullable.Nullable[string]            `json:"label"`
+	ManagedCluster    nullable.Nullable[ManagedClusterRef] `json:"managedCluster"`
+	MonitoringEnabled bool                                 `json:"monitoringEnabled"`
+	Name              nullable.Nullable[string]            `json:"name"`
+	NetworkInterfaces []NetworkInterface                   `json:"networkInterfaces"`
+	Nodes             []RentalNode                         `json:"nodes"`
+	OrgID             nullable.Nullable[string]            `json:"orgId"`
+	PortMappings      []PortMapping                        `json:"portMappings"`
+	PrivateCluster    nullable.Nullable[PrivateCluster]    `json:"privateCluster"`
+	Region            string                               `json:"region"`
+	RentalID          string                               `json:"rentalId"`
+	RentalType        RentalType                           `json:"rentalType"`
+
+	// SpotInterruption The interruption that ended a spot rental. Null when the rental was never interrupted.
+	SpotInterruption nullable.Nullable[SpotInterruption] `json:"spotInterruption"`
+
+	// SpotNoticeSeconds For a spot rental, the notice it was promised before an interruption, in seconds. Null for other terms and for spot rentals created before this was recorded.
+	SpotNoticeSeconds       nullable.Nullable[int]       `json:"spotNoticeSeconds"`
+	SSHEndpoints            []SSHEndpoint                `json:"sshEndpoints"`
+	StartedAt               nullable.Nullable[time.Time] `json:"startedAt"`
+	Status                  RentalStatus                 `json:"status"`
+	SupportsAttachedStorage bool                         `json:"supportsAttachedStorage"`
+	SupportsCustomPorts     bool                         `json:"supportsCustomPorts"`
+	SupportsMultipleSSHKeys bool                         `json:"supportsMultipleSshKeys"`
+	SupportsPortForwarding  bool                         `json:"supportsPortForwarding"`
+	SupportsSSHKeyUpdates   bool                         `json:"supportsSshKeyUpdates"`
+
+	// TerminatedAt Example: 2025-01-31T12:00:00.000Z
+	TerminatedAt      time.Time                    `json:"terminatedAt"`
+	TerminationReason nullable.Nullable[string]    `json:"terminationReason"`
+	TotalCost         float64                      `json:"totalCost"`
+	UpdatedAt         nullable.Nullable[time.Time] `json:"updatedAt"`
+	UserID            string                       `json:"userId"`
+}
+
 // TerminatedRentalLookup A rental lookup that found a rental that has ended.
 type TerminatedRentalLookup struct {
-	// Rental A GPU rental that has ended, with its total cost.
-	Rental HistoricalRental            `json:"rental"`
+	// Rental A GPU rental that has ended, with its total cost and how it ended.
+	Rental TerminatedRental            `json:"rental"`
 	State  TerminatedRentalLookupState `json:"state"`
 }
 
@@ -1810,16 +1974,20 @@ type VirtualMachineOption struct {
 	GPUType          string                          `json:"gpuType"`
 	MachineType      VirtualMachineOptionMachineType `json:"machineType"`
 	Nodes            []struct {
-		CPUModel  string `json:"cpuModel"`
-		GPUCount  int    `json:"gpuCount"`
-		RAMGb     int    `json:"ramGb"`
-		StorageGb int    `json:"storageGb"`
-		VcpuCount int    `json:"vcpuCount"`
+		CPUModel         string  `json:"cpuModel"`
+		GPUCount         int     `json:"gpuCount"`
+		RAMGb            int     `json:"ramGb"`
+		ScratchMountPath *string `json:"scratchMountPath,omitempty"`
+		StorageGb        int     `json:"storageGb"`
+		VcpuCount        int     `json:"vcpuCount"`
 	} `json:"nodes"`
 	Region string `json:"region"`
 
 	// SpotAvailable GPUs a new spot rental of this option can still claim, where the provider reports spot capacity.
 	SpotAvailable *int `json:"spotAvailable,omitempty"`
+
+	// SpotCostPerHourCents The hourly price of this option on the spot term, where a spot price is set for it.
+	SpotCostPerHourCents *float64 `json:"spotCostPerHourCents,omitempty"`
 
 	// SpotNoticeSeconds The shortest notice a new spot rental of this option would get before an interruption.
 	SpotNoticeSeconds *int `json:"spotNoticeSeconds,omitempty"`
@@ -1828,8 +1996,11 @@ type VirtualMachineOption struct {
 	SpotOnly                *bool `json:"spotOnly,omitempty"`
 	SupportsCustomPorts     bool  `json:"supportsCustomPorts"`
 	SupportsMultipleSSHKeys bool  `json:"supportsMultipleSshKeys"`
-	SupportsSSHKeyUpdates   bool  `json:"supportsSshKeyUpdates"`
-	TotalAvailable          *int  `json:"totalAvailable,omitempty"`
+
+	// SupportsSpot Whether this option can be rented on the spot (interruptible) term.
+	SupportsSpot          bool `json:"supportsSpot"`
+	SupportsSSHKeyUpdates bool `json:"supportsSshKeyUpdates"`
+	TotalAvailable        *int `json:"totalAvailable,omitempty"`
 }
 
 // VirtualMachineOptionMachineType defines model for VirtualMachineOption.MachineType.

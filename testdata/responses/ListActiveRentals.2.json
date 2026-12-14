@@ -48,6 +48,7 @@
             "scratchDiskGb": 7,
             "vcpuCount": 7
           },
+          "hostname": null,
           "instanceRef": "sample",
           "internalIp": null,
           "phase": "sample",
@@ -72,6 +73,7 @@
           "cpuModel": "sample",
           "gpuCount": 7,
           "ramGb": 7,
+          "scratchMountPath": null,
           "storageGb": 7,
           "vcpuCount": null
         }
@@ -88,9 +90,11 @@
       "rentalId": "sample",
       "rentalType": "virtual-machine",
       "spotInterruptAt": null,
+      "spotNoticeSeconds": null,
       "sshEndpoints": [
         {
           "host": "sample",
+          "hostname": null,
           "port": 7,
           "user": "sample"
         }
