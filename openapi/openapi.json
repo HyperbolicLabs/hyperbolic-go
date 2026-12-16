@@ -9626,10 +9626,14 @@
                       "gpu": {
                         "type": "object",
                         "properties": {
-                          "class": {
+                          "type": {
                             "type": "string",
                             "minLength": 1,
-                            "description": "The `gpuClass` of an offer from `GET /v2/kubernetes/gpu-offers`."
+                            "examples": [
+                              "h100",
+                              "h200"
+                            ],
+                            "description": "The `canonicalGpuType` of an offer from `GET /v2/kubernetes/gpu-offers`."
                           },
                           "count": {
                             "type": "integer",
@@ -9639,13 +9643,14 @@
                           }
                         },
                         "required": [
-                          "class",
+                          "type",
                           "count"
                         ]
                       },
                       "region": {
-                        "description": "The region of the offer to launch in. Omit to take the cheapest offer for the GPU class.",
-                        "type": "string"
+                        "description": "The region of the offer to launch in. Omit to take the cheapest offer for the GPU type. A GPU type the region does not offer is a 400.",
+                        "type": "string",
+                        "minLength": 1
                       }
                     },
                     "required": [
@@ -9656,7 +9661,7 @@
                     "description": "The cluster's one GPU node group."
                   },
                   "kubernetesVersion": {
-                    "description": "A version whose minor the cluster's control-plane class lists in `spec.kubernetesVersions.supportedMinors`, such as `v1.35.12`. Anything else is a 400 before the cluster is created. Omit for the class default.",
+                    "description": "A version whose minor `GET /v2/kubernetes/options` lists in `kubernetesVersions.supportedMinors`, such as `v1.35.12`. Anything else is a 400 before the cluster is created. Omit for `kubernetesVersions.default`.",
                     "type": "string"
                   },
                   "controlPlaneReplicas": {
@@ -9675,7 +9680,7 @@
                     ]
                   },
                   "addOns": {
-                    "description": "Add-on names from the cluster's control-plane class's `spec.addOns`. Omit to install the class's default add-ons; a non-empty list replaces them.",
+                    "description": "Add-on names from `GET /v2/kubernetes/options`. Omit to install the add-ons marked `default`; a non-empty list replaces them.",
                     "type": "array",
                     "items": {
                       "type": "string"
@@ -9848,11 +9853,11 @@
         }
       }
     },
-    "/v2/kubernetes/control-plane-classes": {
+    "/v2/kubernetes/options": {
       "get": {
-        "operationId": "kubernetes-listControlPlaneClasses",
-        "summary": "List control-plane classes",
-        "description": "The control-plane classes clusters run on, each with its Kubernetes versions and add-on catalog. A cluster's `controlPlaneClass` names one.",
+        "operationId": "kubernetes-getClusterOptions",
+        "summary": "Get cluster options",
+        "description": "The Kubernetes versions and add-ons a new cluster can be created with. Pass them as `kubernetesVersion` and `addOns` to `POST /v2/kubernetes/clusters`.",
         "tags": [
           "kubernetes"
         ],
@@ -9868,10 +9873,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/KubernetesControlPlaneClass"
-                  }
+                  "$ref": "#/components/schemas/KubernetesClusterOptions"
                 }
               }
             }
@@ -10104,7 +10106,7 @@
       "get": {
         "operationId": "kubernetes-getKubeconfig",
         "summary": "Get a cluster's kubeconfig",
-        "description": "The cluster's SSO kubeconfig, as YAML text in `kubeconfig`, which is `null` until the control plane is up. It signs you in through your browser (kubelogin) as yourself and carries no credential of its own. A control-plane class without SSO has no downloadable kubeconfig, which is `412 PRECONDITION_FAILED`.",
+        "description": "The cluster's SSO kubeconfig, as YAML text in `kubeconfig`, which is `null` until the control plane is up. It signs you in through your browser (kubelogin) as yourself and carries no credential of its own. A cluster without SSO sign-in has no downloadable kubeconfig, which is `412 PRECONDITION_FAILED`.",
         "tags": [
           "kubernetes"
         ],
@@ -14350,9 +14352,6 @@
             "description": "A coarse summary. The conditions are the precise signal.",
             "type": "string"
           },
-          "message": {
-            "type": "string"
-          },
           "conditions": {
             "type": "array",
             "items": {
@@ -14429,7 +14428,11 @@
             "maximum": 9007199254740991
           },
           "blockedReason": {
-            "description": "Why the group's current change is blocked. Absent when it is not.",
+            "examples": [
+              "InsufficientCapacity",
+              "Blocked"
+            ],
+            "description": "Why the group's current change is blocked: `InsufficientCapacity` while it waits for GPUs, `Blocked` for any other reason. Absent when it is not.",
             "type": "string"
           }
         },
@@ -14451,7 +14454,7 @@
               "AddonsReady",
               "Ready"
             ],
-            "description": "The stage this condition reports on."
+            "description": "The stage this condition reports on: `ControlPlaneReady`, `WorkersReady`, `NodesJoined`, `AddonsReady` or `Ready`. Ignore types you don't know; more may be added."
           },
           "status": {
             "type": "string",
@@ -14462,11 +14465,9 @@
             ],
             "description": "`True`, `False` or `Unknown`."
           },
-          "reason": {
-            "type": "string"
-          },
           "message": {
-            "type": "string"
+            "type": "string",
+            "description": "What `status` means for this stage, for display."
           },
           "lastTransitionTime": {
             "type": "string",
@@ -14482,7 +14483,6 @@
         "required": [
           "type",
           "status",
-          "reason",
           "message",
           "lastTransitionTime"
         ],
@@ -14548,7 +14548,7 @@
             "additionalProperties": false
           },
           "addOns": {
-            "description": "Add-ons requested by name. Absent means the class's default add-ons.",
+            "description": "Add-ons requested by name. Absent means the default add-ons of `GET /v2/kubernetes/options`.",
             "type": "array",
             "items": {
               "type": "string"
@@ -14592,9 +14592,13 @@
       "KubernetesClusterNodePoolGpu": {
         "type": "object",
         "properties": {
-          "class": {
-            "type": "string",
-            "description": "GPU class of every node."
+          "type": {
+            "examples": [
+              "h100",
+              "h200"
+            ],
+            "description": "The GPU type of every node, as offers report it in `canonicalGpuType`.",
+            "type": "string"
           },
           "count": {
             "type": "integer",
@@ -14604,7 +14608,6 @@
           }
         },
         "required": [
-          "class",
           "count"
         ],
         "additionalProperties": false,
@@ -14613,54 +14616,15 @@
       "KubernetesClusterControlPlaneSpec": {
         "type": "object",
         "properties": {
-          "classRef": {
-            "type": "string",
-            "description": "The control-plane class the cluster was created with."
-          },
           "replicas": {
+            "description": "Control-plane replicas.",
             "type": "integer",
             "minimum": -9007199254740991,
             "maximum": 9007199254740991
-          },
-          "machine": {
-            "$ref": "#/components/schemas/KubernetesClusterMachineShape"
           }
         },
-        "required": [
-          "classRef"
-        ],
         "additionalProperties": false,
         "description": "The control plane as requested."
-      },
-      "KubernetesClusterMachineShape": {
-        "type": "object",
-        "properties": {
-          "cpu": {
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991,
-            "description": "vCPUs."
-          },
-          "memoryGiB": {
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991,
-            "description": "RAM in GiB."
-          },
-          "diskGiB": {
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991,
-            "description": "Root disk in GiB."
-          }
-        },
-        "required": [
-          "cpu",
-          "memoryGiB",
-          "diskGiB"
-        ],
-        "additionalProperties": false,
-        "description": "The size of one control-plane machine."
       },
       "KubernetesClusterMetadata": {
         "type": "object",
@@ -14668,10 +14632,6 @@
           "name": {
             "type": "string",
             "description": "The cluster's identifier. Pass it as `name` to every other cluster operation."
-          },
-          "namespace": {
-            "description": "The account namespace the cluster lives in.",
-            "type": "string"
           },
           "generation": {
             "description": "Increments on every spec change.",
@@ -14691,7 +14651,7 @@
             "example": "2025-01-31T12:00:00.000Z"
           },
           "annotations": {
-            "description": "`hyperbolic.ai/display-name` holds the name set with `POST /v2/kubernetes/clusters/rename`.",
+            "description": "Only `hyperbolic.ai/display-name`, which holds the name set at create or with `POST /v2/kubernetes/clusters/rename`.",
             "type": "object",
             "propertyNames": {
               "type": "string"
@@ -14774,15 +14734,11 @@
           },
           "canonicalGpuType": {
             "type": "string",
-            "description": "The GPU type as rentals report it in `gpuType`."
-          },
-          "gpuClass": {
-            "type": "string",
-            "description": "Pass as `pool.gpu.class` when creating a cluster."
-          },
-          "legacyGpuClass": {
-            "description": "An older name for this class that node groups created before it was renamed still carry.",
-            "type": "string"
+            "examples": [
+              "h100",
+              "h200"
+            ],
+            "description": "The GPU type as rentals report it in `gpuType`. Pass as `pool.gpu.type`, with this offer's `region`, when creating a cluster."
           },
           "formFactor": {
             "type": "string"
@@ -14838,7 +14794,6 @@
           "id",
           "gpuType",
           "canonicalGpuType",
-          "gpuClass",
           "formFactor",
           "memory",
           "region",
@@ -14852,61 +14807,11 @@
         "additionalProperties": false,
         "description": "A GPU configuration a cluster's node group can be launched with."
       },
-      "KubernetesControlPlaneClass": {
+      "KubernetesClusterOptions": {
         "type": "object",
         "properties": {
-          "metadata": {
-            "type": "object",
-            "properties": {
-              "name": {
-                "type": "string",
-                "description": "The class name, as a cluster's `controlPlaneClass` reports it."
-              }
-            },
-            "required": [
-              "name"
-            ],
-            "additionalProperties": false
-          },
-          "spec": {
-            "$ref": "#/components/schemas/KubernetesControlPlaneClassSpec"
-          }
-        },
-        "required": [
-          "metadata",
-          "spec"
-        ],
-        "additionalProperties": false,
-        "description": "A control-plane configuration: its backend, machine size, Kubernetes versions and add-on catalog."
-      },
-      "KubernetesControlPlaneClassSpec": {
-        "type": "object",
-        "properties": {
-          "provider": {
-            "type": "string",
-            "examples": [
-              "kamaji"
-            ],
-            "description": "The control-plane backend. `kamaji` is hosted and has no control-plane nodes."
-          },
-          "machine": {
-            "description": "The size of each control-plane machine.",
-            "$ref": "#/components/schemas/KubernetesClusterMachineShape"
-          },
           "kubernetesVersions": {
-            "type": "object",
-            "properties": {
-              "default": {
-                "type": "string"
-              },
-              "supportedMinors": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              }
-            },
-            "additionalProperties": false
+            "$ref": "#/components/schemas/KubernetesVersions"
           },
           "addOns": {
             "type": "array",
@@ -14916,23 +14821,46 @@
           }
         },
         "required": [
-          "provider"
+          "kubernetesVersions",
+          "addOns"
         ],
         "additionalProperties": false,
-        "description": "What a control-plane class offers."
+        "description": "What a new cluster can be created with: its Kubernetes versions and add-on catalog."
+      },
+      "KubernetesVersions": {
+        "type": "object",
+        "properties": {
+          "default": {
+            "description": "The version a create that omits `kubernetesVersion` gets.",
+            "type": "string"
+          },
+          "supportedMinors": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The minors, such as `1.35`, a create's `kubernetesVersion` may name. Empty accepts any version."
+          }
+        },
+        "required": [
+          "supportedMinors"
+        ],
+        "additionalProperties": false,
+        "description": "The Kubernetes versions a new cluster can run."
       },
       "KubernetesClusterAddOn": {
         "type": "object",
         "properties": {
           "name": {
-            "type": "string"
+            "type": "string",
+            "description": "Pass in `addOns` when creating a cluster."
           },
           "version": {
             "type": "string"
           },
           "default": {
-            "description": "Installed when a cluster names no add-ons.",
-            "type": "boolean"
+            "type": "boolean",
+            "description": "Installed when a create names no add-ons."
           },
           "description": {
             "type": "string"
@@ -14940,10 +14868,11 @@
         },
         "required": [
           "name",
-          "version"
+          "version",
+          "default"
         ],
         "additionalProperties": false,
-        "description": "An add-on a cluster of this class can run."
+        "description": "An add-on a new cluster can run."
       },
       "KubernetesClusterWithOwner": {
         "type": "object",
@@ -15006,9 +14935,6 @@
           "displayName": {
             "type": "string"
           },
-          "namespace": {
-            "type": "string"
-          },
           "phase": {
             "type": "string"
           },
@@ -15023,9 +14949,6 @@
             "type": "string"
           },
           "kubernetesVersion": {
-            "type": "string"
-          },
-          "controlPlaneClass": {
             "type": "string"
           },
           "controlPlaneReplicas": {
@@ -15080,10 +15003,8 @@
         },
         "required": [
           "name",
-          "namespace",
           "ready",
           "terminating",
-          "controlPlaneClass",
           "controlPlaneReplicas",
           "scaling",
           "operational",
@@ -15102,7 +15023,8 @@
           "name": {
             "type": "string"
           },
-          "gpuClass": {
+          "gpuType": {
+            "description": "The GPU type of every node, as offers report it in `canonicalGpuType`.",
             "type": "string"
           },
           "gpuCount": {
@@ -15137,7 +15059,6 @@
         },
         "required": [
           "name",
-          "gpuClass",
           "gpuCount",
           "nodeCount",
           "scale"
@@ -15218,14 +15139,16 @@
             "maximum": 9007199254740991
           },
           "reason": {
-            "type": "string"
+            "type": "string",
+            "examples": [
+              "InsufficientCapacity",
+              "Blocked"
+            ],
+            "description": "`InsufficientCapacity` while the change waits for GPUs, `Blocked` for any other reason."
           },
           "capacity": {
             "type": "boolean",
             "description": "The change is waiting for GPU capacity."
-          },
-          "message": {
-            "type": "string"
           }
         },
         "required": [

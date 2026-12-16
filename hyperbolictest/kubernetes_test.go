@@ -18,7 +18,9 @@ package hyperbolictest
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -35,7 +37,7 @@ func h100Cluster(name string) hyperbolic.CreateKubernetesClusterParams {
 	}
 	p.Pool.Name = "workers"
 	p.Pool.NodeCount = 1
-	p.Pool.GPU.Class = "h100-sxm-legacy-ib"
+	p.Pool.GPU.Type = "h100"
 	p.Pool.GPU.Count = 8
 	return p
 }
@@ -58,6 +60,30 @@ func phase(status *hyperbolic.KubernetesClusterStatus) string {
 		return ""
 	}
 	return *status.Phase
+}
+
+// getJSON reads path from the fake without the SDK, so fields the SDK's
+// types leave out still show.
+func getJSON(t *testing.T, s *Server, path string) any {
+	t.Helper()
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, s.URL+path, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+DefaultAPIKey)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("GET %s: %s", path, resp.Status)
+	}
+	var out any
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		t.Fatal(err)
+	}
+	return out
 }
 
 func getCluster(ctx context.Context, t *testing.T, c *hyperbolic.Client, name string) *hyperbolic.KubernetesClusterWithOwner {
@@ -99,37 +125,32 @@ func TestKubernetesCatalog(t *testing.T) {
 			t.Errorf("offers are not cheapest first: %v before %v", offers[i-1].PricePerGPUHour, offers[i].PricePerGPUHour)
 		}
 	}
-	classes, err := c.Kubernetes.ControlPlaneClasses(ctx)
-	if err != nil || len(classes) != 2 {
-		t.Fatalf("classes = %d, err %v", len(classes), err)
-	}
-	if classes[0].Metadata.Name != "aws-dedicated" {
-		t.Fatalf("first (default) class = %q, want aws-dedicated", classes[0].Metadata.Name)
+	options, err := c.Kubernetes.Options(ctx)
+	if err != nil || *options.KubernetesVersions.Default != "v1.35.7" ||
+		!slices.Equal(options.KubernetesVersions.SupportedMinors, []string{"1.35"}) || len(options.AddOns) != 2 || !options.AddOns[0].Default {
+		t.Fatalf("options = %+v, err %v", options, err)
 	}
 
 	cheap := DefaultKubernetesGPUOffers()[2]
 	cheap.PricePerGPUHour = 0.5
 	s.SetKubernetesGPUOffers(DefaultKubernetesGPUOffers()[0], cheap)
-	if offers, err = c.Kubernetes.GPUOffers(ctx); err != nil || len(offers) != 2 || offers[0].GPUClass != cheap.GPUClass {
+	if offers, err = c.Kubernetes.GPUOffers(ctx); err != nil || len(offers) != 2 || offers[0].ID != cheap.ID {
 		t.Fatalf("after SetKubernetesGPUOffers: %+v, err %v", offers, err)
 	}
-	// A cluster launches on the first class; callers do not choose one.
+
+	// Options without versions accept any version, and an empty catalog
+	// still reads as arrays.
 	s.SetKubernetesGPUOffers(DefaultKubernetesGPUOffers()...)
-	s.SetKubernetesControlPlaneClasses(DefaultKubernetesControlPlaneClasses()[1])
-	created, err := c.Kubernetes.CreateCluster(ctx, h100Cluster("hosted"))
-	if err != nil {
-		t.Fatal(err)
+	s.SetKubernetesClusterOptions(hyperbolic.KubernetesClusterOptions{})
+	_, body, _ := raw(t, s, http.MethodGet, PathKubernetesOptions, DefaultAPIKey, nil)
+	if versions, _ := body["kubernetesVersions"].(map[string]any); versions == nil || versions["supportedMinors"] == nil || body["addOns"] == nil {
+		t.Fatalf("empty options = %v; want supportedMinors and addOns as arrays", body)
 	}
-	if created.Spec.ControlPlane.ClassRef != "kamaji-hosted" {
-		t.Fatalf("create after SetKubernetesControlPlaneClasses: class %q, want kamaji-hosted", created.Spec.ControlPlane.ClassRef)
-	}
-	if list, err := c.Kubernetes.ListClusters(ctx); err != nil || list[0].ControlPlaneClass != "kamaji-hosted" {
-		t.Fatalf("listed class = %+v, err %v; want kamaji-hosted", list, err)
-	}
-	s.SetKubernetesControlPlaneClasses()
-	body := map[string]any{"requestId": uuid.NewString(), "name": "nowhere", "pool": map[string]any{"name": "w", "nodeCount": 1, "gpu": map[string]any{"class": "h100-sxm-legacy-ib", "count": 8}}}
-	if status, _, _ := raw(t, s, http.MethodPost, PathKubernetesClusters, DefaultAPIKey, body); status != http.StatusInternalServerError {
-		t.Fatalf("create with no classes: %d, want 500", status)
+	p := h100Cluster("any-version")
+	p.KubernetesVersion = hyperbolic.Ptr("v1.33.1")
+	created, err := c.Kubernetes.CreateCluster(ctx, p)
+	if err != nil || *created.Spec.KubernetesVersion != "v1.33.1" {
+		t.Fatalf("create with any version and no supported minors = %+v, err %v", created, err)
 	}
 
 	if status, body, _ := raw(t, s, http.MethodGet, PathKubernetesClusters, "", nil); status != http.StatusUnauthorized || body["code"] != "UNAUTHORIZED" {
@@ -154,11 +175,12 @@ func TestKubernetesClusterLifecycle(t *testing.T) {
 		t.Fatalf("created cluster is %q, Ready %q; want Pending, not Ready", phase(created.Status), condition(created.Status, "Ready"))
 	}
 	pools := *created.Spec.Pools
-	if len(pools) != 1 || pools[0].Name == "workers" || pools[0].NodeCount != 1 || *pools[0].Region != "us-central-3" {
-		t.Fatalf("pools = %+v; want one server-named pool pinned to the offer's region", pools)
+	if len(pools) != 1 || pools[0].Name == "workers" || pools[0].NodeCount != 1 || *pools[0].Region != "us-central-3" ||
+		pools[0].GPU.Type == nil || *pools[0].GPU.Type != "h100" {
+		t.Fatalf("pools = %+v; want one server-named h100 pool pinned to the offer's region", pools)
 	}
-	if (*created.Metadata.Annotations)["hyperbolic.ai/display-name"] != "train" {
-		t.Errorf("annotations = %v; want the display name", *created.Metadata.Annotations)
+	if annotations := *created.Metadata.Annotations; len(annotations) != 1 || annotations["hyperbolic.ai/display-name"] != "train" {
+		t.Errorf("annotations = %v; want only the display name", annotations)
 	}
 	if _, ok := kubeconfig(ctx, t, c, name); ok {
 		t.Fatal("a Pending cluster has a kubeconfig; want null")
@@ -192,11 +214,11 @@ func TestKubernetesClusterLifecycle(t *testing.T) {
 	if err != nil || !scaled.Resized || (*scaled.Spec.Pools)[0].NodeCount != 2 {
 		t.Fatalf("scale = %+v, err %v", scaled, err)
 	}
-	if condition(scaled.Status, "ScaleInProgress") != "True" {
-		t.Errorf("a scale-up in flight has no ScaleInProgress condition")
+	if condition(scaled.Status, "Ready") != "False" || condition(scaled.Status, "WorkersReady") != "False" {
+		t.Errorf("a scale-up in flight leaves Ready %q, WorkersReady %q; want False", condition(scaled.Status, "Ready"), condition(scaled.Status, "WorkersReady"))
 	}
 	list, err = c.Kubernetes.ListClusters(ctx)
-	if err != nil || !list[0].Scaling || !list[0].Operational {
+	if err != nil || !list[0].Scaling || !list[0].Operational || list[0].Pools[0].GPUType == nil || *list[0].Pools[0].GPUType != "h100" {
 		t.Fatalf("list while scaling = %+v, err %v", list, err)
 	}
 	if state, err := list[0].Pools[0].Scale.MustGet().AsNodePoolScalingUp(); err != nil || state.From != 1 || state.To != 2 {
@@ -207,7 +229,7 @@ func TestKubernetesClusterLifecycle(t *testing.T) {
 		t.Fatalf("a second scale-up before the first settled: err = %v, want 409 CONFLICT", err)
 	}
 	got = getCluster(ctx, t, c, name)
-	if condition(got.Status, "Ready") != "True" || *got.Status.ReadyWorkers != "2/2" || condition(got.Status, "ScaleInProgress") != "" {
+	if condition(got.Status, "Ready") != "True" || *got.Status.ReadyWorkers != "2/2" {
 		t.Fatalf("after the scale settled: Ready %q, workers %s", condition(got.Status, "Ready"), *got.Status.ReadyWorkers)
 	}
 
@@ -330,7 +352,12 @@ func TestKubernetesCreateValidates(t *testing.T) {
 		{"too many GPUs", func(p *hyperbolic.CreateKubernetesClusterParams) { p.Pool.GPU.Count = 9 }, "BAD_REQUEST"},
 		{"partial node", func(p *hyperbolic.CreateKubernetesClusterParams) { p.Pool.GPU.Count = 4 }, "BAD_REQUEST"},
 		{"not a version", func(p *hyperbolic.CreateKubernetesClusterParams) { p.KubernetesVersion = hyperbolic.Ptr("latest") }, "BAD_REQUEST"},
-		{"unknown GPU class", func(p *hyperbolic.CreateKubernetesClusterParams) { p.Pool.GPU.Class = "a100" }, "BAD_REQUEST"},
+		{"unsupported minor", func(p *hyperbolic.CreateKubernetesClusterParams) { p.KubernetesVersion = hyperbolic.Ptr("v1.34.2") }, "BAD_REQUEST"},
+		{"no GPU type", func(p *hyperbolic.CreateKubernetesClusterParams) { p.Pool.GPU.Type = "" }, "BAD_REQUEST"},
+		{"unknown GPU type", func(p *hyperbolic.CreateKubernetesClusterParams) { p.Pool.GPU.Type = "a100" }, "BAD_REQUEST"},
+		{"GPU class, not type", func(p *hyperbolic.CreateKubernetesClusterParams) { p.Pool.GPU.Type = "h100-sxm-legacy-ib" }, "BAD_REQUEST"},
+		{"empty region", func(p *hyperbolic.CreateKubernetesClusterParams) { p.Pool.Region = hyperbolic.Ptr("") }, "BAD_REQUEST"},
+		{"region without the type", func(p *hyperbolic.CreateKubernetesClusterParams) { p.Pool.Region = hyperbolic.Ptr("us-east-4") }, "BAD_REQUEST"},
 		{"no offer in region", func(p *hyperbolic.CreateKubernetesClusterParams) { p.Pool.Region = hyperbolic.Ptr("eu-west-1") }, "BAD_REQUEST"},
 		{"unknown local disk", func(p *hyperbolic.CreateKubernetesClusterParams) {
 			p.LocalDisk = hyperbolic.Ptr(hyperbolic.CreateKubernetesClusterParamsLocalDisk("raid"))
@@ -350,7 +377,7 @@ func TestKubernetesCreateValidates(t *testing.T) {
 			}
 		})
 	}
-	body := map[string]any{"name": "train", "pool": map[string]any{"name": "w", "nodeCount": 1, "gpu": map[string]any{"class": "h100-sxm-legacy-ib", "count": 8}}}
+	body := map[string]any{"name": "train", "pool": map[string]any{"name": "w", "nodeCount": 1, "gpu": map[string]any{"type": "h100", "count": 8}}}
 	if status, _, _ := raw(t, s, http.MethodPost, PathKubernetesClusters, DefaultAPIKey, body); status != http.StatusBadRequest {
 		t.Errorf("create without requestId: %d, want 400", status)
 	}
@@ -369,14 +396,15 @@ func TestKubernetesCreateValidates(t *testing.T) {
 	// and sent again with a new one.
 	p := h100Cluster("train")
 	p.LocalDisk = hyperbolic.Ptr(hyperbolic.CreateKubernetesClusterParamsLocalDiskTopolvm)
-	p.KubernetesVersion = hyperbolic.Ptr("v1.34.2")
+	p.KubernetesVersion = hyperbolic.Ptr("v1.35.2")
 	p.AddOns = &[]string{"gpu-operator"}
+	p.Pool.Region = hyperbolic.Ptr("us-central-3")
 	created, err := c.Kubernetes.CreateCluster(ctx, p)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if created.Spec.Storage.LocalDisk != "topolvm" || *created.Spec.KubernetesVersion != "v1.34.2" || len(*created.Spec.AddOns) != 1 ||
-		created.Spec.ControlPlane.Machine == nil || *created.Spec.ControlPlane.Replicas != 3 {
+	if created.Spec.Storage.LocalDisk != "topolvm" || *created.Spec.KubernetesVersion != "v1.35.2" || len(*created.Spec.AddOns) != 1 ||
+		*created.Spec.ControlPlane.Replicas != 3 {
 		t.Errorf("spec = %+v", created.Spec)
 	}
 }
@@ -479,14 +507,15 @@ func TestKubernetesScaleCancel(t *testing.T) {
 	}
 	got := getCluster(ctx, t, c, name)
 	pools := *got.Status.Pools
-	if pools[0].BlockedReason == nil || *pools[0].SettledNodes != 1 {
+	if pools[0].BlockedReason == nil || *pools[0].BlockedReason != "InsufficientCapacity" || *pools[0].SettledNodes != 1 {
 		t.Fatalf("a scale-up without capacity settled: %+v", pools[0])
 	}
 	list, err := c.Kubernetes.ListClusters(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if state, err := list[0].Pools[0].Scale.MustGet().AsNodePoolScaleBlocked(); err != nil || !state.Capacity || state.From != 1 || state.To != 3 {
+	if state, err := list[0].Pools[0].Scale.MustGet().AsNodePoolScaleBlocked(); err != nil || !state.Capacity || state.From != 1 || state.To != 3 ||
+		state.Reason != "InsufficientCapacity" {
 		t.Fatalf("scale state = %+v, err %v; want blocked 1 -> 3 on capacity", state, err)
 	}
 	_, err = scale(3, 3, true)
@@ -568,44 +597,74 @@ func TestKubernetesLifecycleKnobs(t *testing.T) {
 	}
 }
 
-// The hosted class has no control-plane nodes and its own default version.
-func TestKubernetesHostedControlPlane(t *testing.T) {
+// The API publishes only its own status text: the five documented
+// conditions with its messages and no reason, the display-name annotation,
+// and no namespace or controller message.
+func TestKubernetesPublishedStatus(t *testing.T) {
+	s := NewServer(t)
+	ctx := context.Background()
+
+	created, err := s.Client(t).Kubernetes.CreateCluster(ctx, h100Cluster("train"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	name := created.Metadata.Name
+	s.SetClusterPhase(name, ClusterPhaseRunning)
+	body, _ := getJSON(t, s, PathKubernetesCluster+"?name="+name).(map[string]any)
+	metadata, _ := body["metadata"].(map[string]any)
+	status, _ := body["status"].(map[string]any)
+	spec, _ := body["spec"].(map[string]any)
+	if _, ok := metadata["namespace"]; ok {
+		t.Errorf("metadata has a namespace: %v", metadata)
+	}
+	if _, ok := status["message"]; ok {
+		t.Errorf("status has a message: %v", status)
+	}
+	if cp, _ := spec["controlPlane"].(map[string]any); len(cp) != 1 || cp["replicas"] != float64(3) {
+		t.Errorf("spec.controlPlane = %v; want only replicas", spec["controlPlane"])
+	}
+	conditions, _ := status["conditions"].([]any)
+	var types []string
+	for _, c := range conditions {
+		c, _ := c.(map[string]any)
+		if _, ok := c["reason"]; ok {
+			t.Errorf("condition %v has a reason", c)
+		}
+		types = append(types, c["type"].(string))
+	}
+	if want := []string{"ControlPlaneReady", "WorkersReady", "NodesJoined", "AddonsReady", "Ready"}; !slices.Equal(types, want) {
+		t.Errorf("condition types = %v; want %v", types, want)
+	}
+	if ready, _ := conditions[4].(map[string]any); ready["message"] != "The cluster is ready to use." {
+		t.Errorf("Ready message = %v", ready["message"])
+	}
+	list, _ := getJSON(t, s, PathKubernetesClusters).([]any)
+	if summary, _ := list[0].(map[string]any); summary["namespace"] != nil || summary["controlPlaneClass"] != nil {
+		t.Errorf("summary = %v; want no namespace or class", summary)
+	}
+}
+
+// A cluster without SSO sign-in has no downloadable kubeconfig.
+func TestKubernetesClusterWithoutSSO(t *testing.T) {
 	s := NewServer(t)
 	c := s.Client(t)
 	ctx := context.Background()
 
-	// Every cluster launches on the first class.
-	s.SetKubernetesControlPlaneClasses(DefaultKubernetesControlPlaneClasses()[1], DefaultKubernetesControlPlaneClasses()[0])
-	// kamaji-hosted lists supportedMinors ["1.35"].
-	p := h100Cluster("hosted")
-	p.KubernetesVersion = hyperbolic.Ptr("v1.34.2")
-	if _, err := c.Kubernetes.CreateCluster(ctx, p); hyperbolic.StatusCode(err) != http.StatusBadRequest {
-		t.Fatalf("create with a minor the class does not support: err = %v, want 400", err)
-	}
-	p.KubernetesVersion = nil
-	created, err := c.Kubernetes.CreateCluster(ctx, p)
+	created, err := c.Kubernetes.CreateCluster(ctx, h100Cluster("no-sso"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if created.Spec.ControlPlane.Machine != nil || *created.Spec.KubernetesVersion != "v1.35.7" {
-		t.Errorf("spec = %+v", created.Spec)
+	name := created.Metadata.Name
+	s.SetClusterPhase(name, ClusterPhaseRunning)
+	if !s.SetClusterSSO(name, false) || s.SetClusterSSO("nope", false) {
+		t.Fatal("SetClusterSSO reported the wrong clusters")
 	}
-	s.SetClusterPhase(created.Metadata.Name, ClusterPhaseRunning)
-	list, err := c.Kubernetes.ListClusters(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if cp := list[0].ControlPlaneNodes.MustGet(); cp.Ready != 0 || cp.Desired != 3 || !list[0].Ready {
-		t.Errorf("hosted control plane nodes = %+v, ready %v; want 0/3 and ready", cp, list[0].Ready)
-	}
-
-	// kamaji-hosted has no SSO, so the API hands out no kubeconfig for it.
-	_, err = c.Kubernetes.Kubeconfig(ctx, hyperbolic.GetKubernetesKubeconfigParams{Name: created.Metadata.Name})
+	_, err = c.Kubernetes.Kubeconfig(ctx, hyperbolic.GetKubernetesKubeconfigParams{Name: name})
 	if hyperbolic.StatusCode(err) != http.StatusPreconditionFailed || !hyperbolic.HasCode(err, hyperbolic.CodePreconditionFailed) {
-		t.Errorf("kubeconfig of a class without SSO: err = %v; want 412 %s", err, hyperbolic.CodePreconditionFailed)
+		t.Errorf("kubeconfig without SSO: err = %v; want 412 %s", err, hyperbolic.CodePreconditionFailed)
 	}
-	s.SetKubernetesClassesWithoutSSO()
-	if _, ok := kubeconfig(ctx, t, c, created.Metadata.Name); !ok {
-		t.Error("with SSO on its class, a Running hosted cluster has no kubeconfig")
+	s.SetClusterSSO(name, true)
+	if _, ok := kubeconfig(ctx, t, c, name); !ok {
+		t.Error("with SSO, a Running cluster has no kubeconfig")
 	}
 }

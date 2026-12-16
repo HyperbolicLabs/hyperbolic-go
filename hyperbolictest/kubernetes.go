@@ -35,20 +35,22 @@ import (
 	hyperbolic "github.com/HyperbolicLabs/hyperbolic-go"
 )
 
-// Managed Kubernetes paths served by the fake. These operations merged in
-// HyperbolicLabs/hyperbolic-monorepo#2208 and are not in the published spec
-// yet, so the fake follows that merged version.
+// Managed Kubernetes paths served by the fake. These operations are not in
+// the published spec yet: the fake follows them as
+// HyperbolicLabs/hyperbolic-monorepo#2316 publishes them.
 const (
 	// PathKubernetesClusters lists (GET) and creates (POST) clusters.
 	PathKubernetesClusters = "/v2/kubernetes/clusters"
 	// PathKubernetesCluster reads one cluster (GET).
-	PathKubernetesCluster             = "/v2/kubernetes/clusters/cluster"
-	PathKubernetesKubeconfig          = "/v2/kubernetes/clusters/kubeconfig"
-	PathKubernetesDeleteCluster       = "/v2/kubernetes/clusters/delete"
-	PathKubernetesRenameCluster       = "/v2/kubernetes/clusters/rename"
-	PathKubernetesScaleNodePool       = "/v2/kubernetes/clusters/pools/scale"
-	PathKubernetesGPUOffers           = "/v2/kubernetes/gpu-offers"
-	PathKubernetesControlPlaneClasses = "/v2/kubernetes/control-plane-classes"
+	PathKubernetesCluster       = "/v2/kubernetes/clusters/cluster"
+	PathKubernetesKubeconfig    = "/v2/kubernetes/clusters/kubeconfig"
+	PathKubernetesDeleteCluster = "/v2/kubernetes/clusters/delete"
+	PathKubernetesRenameCluster = "/v2/kubernetes/clusters/rename"
+	PathKubernetesScaleNodePool = "/v2/kubernetes/clusters/pools/scale"
+	PathKubernetesGPUOffers     = "/v2/kubernetes/gpu-offers"
+	// PathKubernetesOptions reads the Kubernetes versions and add-ons a new
+	// cluster can be created with (GET).
+	PathKubernetesOptions = "/v2/kubernetes/options"
 )
 
 // The phases a fake cluster goes through. The API reports a phase as a plain
@@ -83,80 +85,99 @@ const (
 	// displayNameAnnotation holds the name set at create or with rename.
 	displayNameAnnotation = "hyperbolic.ai/display-name"
 	// clusterNamespace is the fake account's namespace: its user id,
-	// normalized the way the API derives namespaces.
+	// normalized the way the API derives namespaces. The API does not
+	// publish it, but a kubeconfig's SSO client id still carries it.
 	clusterNamespace         = "user-hyperbolictest"
 	defaultKubernetesVersion = "v1.35.7"
-	// The conditions a cluster reports, in the order the API lists them.
+	// The conditions a cluster reports, in the order the API lists them. The
+	// API publishes only these.
 	condControlPlaneReady = "ControlPlaneReady"
 	condWorkersReady      = "WorkersReady"
 	condNodesJoined       = "NodesJoined"
 	condAddonsReady       = "AddonsReady"
 	condReady             = "Ready"
-	condScaleInProgress   = "ScaleInProgress"
 )
+
+// conditionMessages is the API's own text for each condition and status. It
+// publishes no reason, and no message of the cluster controller's.
+var conditionMessages = map[string]map[string]string{
+	condControlPlaneReady: {
+		"True":    "The control plane is ready.",
+		"False":   "The control plane is not ready.",
+		"Unknown": "The control plane has not reported yet.",
+	},
+	condWorkersReady: {
+		"True":    "Every worker node is ready.",
+		"False":   "Some worker nodes are not ready.",
+		"Unknown": "The worker nodes have not reported yet.",
+	},
+	condNodesJoined: {
+		"True":    "Every worker node has joined the cluster.",
+		"False":   "Worker nodes are still joining the cluster.",
+		"Unknown": "Worker nodes have not reported joining yet.",
+	},
+	condAddonsReady: {
+		"True":    "The cluster's add-ons are installed.",
+		"False":   "The cluster's add-ons are not installed yet.",
+		"Unknown": "The add-ons have not reported yet.",
+	},
+	condReady: {
+		"True":    "The cluster is ready to use.",
+		"False":   "The cluster is not ready.",
+		"Unknown": "The cluster has not reported readiness yet.",
+	},
+}
 
 // dnsLabel is the API's rule for every name in a cluster request.
 var dnsLabel = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?$`)
 
 // DefaultKubernetesGPUOffers is the set of GPU offers a new Server starts
 // with, cheapest first, as the API lists them. Every node is a whole machine
-// of 8 GPUs.
+// of 8 GPUs. A create names an offer by its CanonicalGPUType and, optionally,
+// its Region.
 func DefaultKubernetesGPUOffers() []hyperbolic.KubernetesGPUOffer {
 	return []hyperbolic.KubernetesGPUOffer{
 		{
-			ID: "rtx-pro-6000-pcie-us-east-4-virtual-machine-ethernet", GPUType: "RTX PRO 6000", CanonicalGPUType: "rtx-6000-pro",
-			GPUClass: "rtx-pro-6000-pcie", LegacyGPUClass: hyperbolic.Ptr("rtx-6000-pro"), FormFactor: "pcie", Memory: "96 GB",
+			ID: "rtx-6000-pro-us-east-4-virtual-machine-ethernet", GPUType: "RTX PRO 6000", CanonicalGPUType: "rtx-6000-pro",
+			FormFactor: "pcie", Memory: "96 GB",
 			Region: "us-east-4", Machine: hyperbolic.KubernetesGPUOfferMachineVirtualMachine, Connection: "ethernet",
 			GpusPerNode: 8, PricePerGPUHour: 1.8, InStock: 16, MaxNodes: nullable.NewNullableWithValue(2),
 		},
 		{
-			ID: "h100-sxm-legacy-ib-us-central-3-virtual-machine-infiniband", GPUType: "H100", CanonicalGPUType: "h100",
-			GPUClass: "h100-sxm-legacy-ib", FormFactor: "sxm5", Memory: "80 GB",
+			ID: "h100-us-central-3-virtual-machine-infiniband", GPUType: "H100", CanonicalGPUType: "h100",
+			FormFactor: "sxm5", Memory: "80 GB",
 			Region: "us-central-3", Machine: hyperbolic.KubernetesGPUOfferMachineVirtualMachine, Connection: "infiniband",
 			GpusPerNode: 8, PricePerGPUHour: 2.75, InStock: 32, MaxNodes: nullable.NewNullableWithValue(4),
 		},
 		{
-			ID: "h200-sxm-legacy-us-southeast-1-virtual-machine-ethernet", GPUType: "H200", CanonicalGPUType: "h200",
-			GPUClass: "h200-sxm-legacy", FormFactor: "sxm5", Memory: "141 GB",
+			ID: "h200-us-southeast-1-virtual-machine-ethernet", GPUType: "H200", CanonicalGPUType: "h200",
+			FormFactor: "sxm5", Memory: "141 GB",
 			Region: "us-southeast-1", Machine: hyperbolic.KubernetesGPUOfferMachineVirtualMachine, Connection: "ethernet",
 			GpusPerNode: 8, PricePerGPUHour: 3.99, InStock: 16, MaxNodes: nullable.NewNullNullable[int](),
 		},
 	}
 }
 
-// DefaultKubernetesControlPlaneClasses is the set of control-plane classes a
-// new Server starts with: a dedicated control plane, the default, and a
-// hosted one. Every cluster launches on the first class, as the API launches
-// every cluster on its default class.
-func DefaultKubernetesControlPlaneClasses() []hyperbolic.KubernetesControlPlaneClass {
-	addOns := func() *[]hyperbolic.KubernetesClusterAddOn {
-		return &[]hyperbolic.KubernetesClusterAddOn{
-			{Name: "gpu-operator", Version: "v26.3.3", Default: hyperbolic.Ptr(true)},
-			{Name: "network-operator", Version: "26.4.1", Default: hyperbolic.Ptr(true)},
-		}
+// DefaultKubernetesClusterOptions is what a new Server lets a cluster be
+// created with: Kubernetes 1.35, v1.35.7 by default, and two add-ons, both
+// installed by default.
+func DefaultKubernetesClusterOptions() hyperbolic.KubernetesClusterOptions {
+	return hyperbolic.KubernetesClusterOptions{
+		KubernetesVersions: hyperbolic.KubernetesVersions{
+			Default:         hyperbolic.Ptr(defaultKubernetesVersion),
+			SupportedMinors: []string{"1.35"},
+		},
+		AddOns: []hyperbolic.KubernetesClusterAddOn{
+			{Name: "gpu-operator", Version: "v26.3.3", Default: true},
+			{Name: "network-operator", Version: "26.4.1", Default: true},
+		},
 	}
-	dedicated := hyperbolic.KubernetesControlPlaneClass{Spec: hyperbolic.KubernetesControlPlaneClassSpec{
-		Provider: "aws",
-		Machine:  &hyperbolic.KubernetesClusterMachineShape{CPU: 2, MemoryGiB: 8, DiskGiB: 80},
-		AddOns:   addOns(),
-	}}
-	dedicated.Metadata.Name = "aws-dedicated"
-	hosted := hyperbolic.KubernetesControlPlaneClass{Spec: hyperbolic.KubernetesControlPlaneClassSpec{
-		Provider: "kamaji",
-		AddOns:   addOns(),
-	}}
-	hosted.Metadata.Name = "kamaji-hosted"
-	hosted.Spec.KubernetesVersions = &struct {
-		Default         *string   `json:"default,omitempty"`
-		SupportedMinors *[]string `json:"supportedMinors,omitempty"`
-	}{Default: hyperbolic.Ptr(defaultKubernetesVersion), SupportedMinors: &[]string{"1.35"}}
-	return []hyperbolic.KubernetesControlPlaneClass{dedicated, hosted}
 }
 
 // kubeState is the fake's managed Kubernetes state, guarded by Server.mu.
 type kubeState struct {
 	offers  []hyperbolic.KubernetesGPUOffer
-	classes []hyperbolic.KubernetesControlPlaneClass
+	options hyperbolic.KubernetesClusterOptions
 	// clusters holds the clusters not yet gone, by name, and order their
 	// names oldest first.
 	clusters map[string]*kubeCluster
@@ -167,23 +188,17 @@ type kubeState struct {
 	nextID        int64
 	readyAfter    int
 	teardownAfter int
-	// withoutSSO names the control-plane classes that have no SSO. The API
-	// hands out no kubeconfig for their clusters (412 PRECONDITION_FAILED):
-	// their only credential is the cluster's admin.conf, which stays internal.
-	// The public class schema does not say which classes these are.
-	withoutSSO map[string]bool
 }
 
 func newKubeState() kubeState {
 	return kubeState{
 		offers:        DefaultKubernetesGPUOffers(),
-		classes:       DefaultKubernetesControlPlaneClasses(),
+		options:       DefaultKubernetesClusterOptions(),
 		clusters:      map[string]*kubeCluster{},
 		requests:      map[string]*kubeCluster{},
 		nextID:        1000,
 		readyAfter:    DefaultClusterReadyAfter,
 		teardownAfter: DefaultClusterTeardownAfter,
-		withoutSSO:    map[string]bool{"kamaji-hosted": true},
 	}
 }
 
@@ -195,14 +210,17 @@ type kubeCluster struct {
 	createdAt time.Time
 
 	displayName string
-	classRef    string
-	cpMachine   *hyperbolic.KubernetesClusterMachineShape
-	hosted      bool // a hosted control plane has no control-plane nodes
 	version     string
 	localDisk   string
-	addOns      []string // nil means the class defaults
-	pool        hyperbolic.KubernetesClusterNodePoolSpec
-	generation  int
+	addOns      []string // nil means the default add-ons
+	// pool is the node group as requested, its GPU named by type. The API
+	// resolves the type and region to a GPU class it does not publish.
+	pool       hyperbolic.KubernetesClusterNodePoolSpec
+	generation int
+	// noSSO is a cluster without SSO sign-in, which has no downloadable
+	// kubeconfig (412 PRECONDITION_FAILED). Its only credential is the
+	// cluster's admin kubeconfig, which the API keeps internal.
+	noSSO bool
 
 	phase string
 	// readyAfter is how many GetCluster reads take the cluster to Running,
@@ -217,8 +235,7 @@ type kubeCluster struct {
 	started bool
 	// settled is the node count the pool last finished a change at. A
 	// change settles on the next GetCluster read.
-	settled  int
-	scaledAt time.Time
+	settled int
 	// noCapacity holds a scale-up waiting for GPU capacity: it does not
 	// settle, and it reads as blocked until withdrawn or capacity returns.
 	noCapacity bool
@@ -320,25 +337,31 @@ func (s *Server) SetKubernetesGPUOffers(offers ...hyperbolic.KubernetesGPUOffer)
 	s.kube.offers = append([]hyperbolic.KubernetesGPUOffer(nil), offers...)
 }
 
-// SetKubernetesClassesWithoutSSO replaces the set of control-plane classes
-// that have no SSO. Kubeconfig answers 412 PRECONDITION_FAILED for a cluster
-// of such a class, as the API does. By default the set is "kamaji-hosted",
-// matching staging.
-func (s *Server) SetKubernetesClassesWithoutSSO(names ...string) {
+// SetClusterSSO sets whether a cluster has SSO sign-in. Without it,
+// Kubeconfig answers 412 PRECONDITION_FAILED, as the API does for a cluster
+// whose control plane has no SSO. Clusters have it by default. It reports
+// whether the cluster exists.
+func (s *Server) SetClusterSSO(name string, enabled bool) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.kube.withoutSSO = map[string]bool{}
-	for _, n := range names {
-		s.kube.withoutSSO[n] = true
+	c, ok := s.kube.clusters[name]
+	if !ok {
+		return false
 	}
+	c.noSSO = !enabled
+	return true
 }
 
-// SetKubernetesControlPlaneClasses replaces the control-plane classes. The
-// first is the default: every cluster created afterwards launches on it.
-func (s *Server) SetKubernetesControlPlaneClasses(classes ...hyperbolic.KubernetesControlPlaneClass) {
+// SetKubernetesClusterOptions replaces the Kubernetes versions and add-ons
+// GET /v2/kubernetes/options reports. A create is checked against them: its
+// version's minor must be listed in SupportedMinors unless that is empty, and
+// one that names no version gets Default.
+func (s *Server) SetKubernetesClusterOptions(options hyperbolic.KubernetesClusterOptions) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.kube.classes = append([]hyperbolic.KubernetesControlPlaneClass(nil), classes...)
+	options.KubernetesVersions.SupportedMinors = slices.Clone(options.KubernetesVersions.SupportedMinors)
+	options.AddOns = slices.Clone(options.AddOns)
+	s.kube.options = options
 }
 
 func (k *kubeState) removeLocked(name string) {
@@ -346,23 +369,13 @@ func (k *kubeState) removeLocked(name string) {
 	k.order = slices.DeleteFunc(k.order, func(n string) bool { return n == name })
 }
 
-// defaultClassLocked is the class every cluster launches on: the first one.
-// The API takes no class on create.
-func (k *kubeState) defaultClassLocked() (hyperbolic.KubernetesControlPlaneClass, bool) {
-	if len(k.classes) == 0 {
-		return hyperbolic.KubernetesControlPlaneClass{}, false
-	}
-	return k.classes[0], true
-}
-
 // offerLocked prices a pool as the API does: the cheapest offer of its GPU
-// class with its GPUs per node, in its region when it names one. An existing
-// pool also matches an offer's legacy class name.
-func (k *kubeState) offerLocked(class string, gpus int, region *string, existingPool bool) (hyperbolic.KubernetesGPUOffer, bool) {
+// type (an offer's canonicalGpuType) with its GPUs per node, in its region
+// when it names one.
+func (k *kubeState) offerLocked(gpuType string, gpus int, region *string) (hyperbolic.KubernetesGPUOffer, bool) {
 	var best *hyperbolic.KubernetesGPUOffer
 	for i, o := range k.offers {
-		classMatches := o.GPUClass == class || (existingPool && o.LegacyGPUClass != nil && *o.LegacyGPUClass == class)
-		if !classMatches || o.GpusPerNode != gpus || (region != nil && o.Region != *region) {
+		if o.CanonicalGPUType != gpuType || o.GpusPerNode != gpus || (region != nil && o.Region != *region) {
 			continue
 		}
 		if best == nil || o.PricePerGPUHour < best.PricePerGPUHour {
@@ -454,7 +467,6 @@ func (c *kubeCluster) metadata() hyperbolic.KubernetesClusterMetadata {
 	created := c.createdAt
 	m := hyperbolic.KubernetesClusterMetadata{
 		Name:              c.name,
-		Namespace:         hyperbolic.Ptr(clusterNamespace),
 		Generation:        hyperbolic.Ptr(c.generation),
 		CreationTimestamp: &created,
 	}
@@ -471,10 +483,10 @@ func (c *kubeCluster) metadata() hyperbolic.KubernetesClusterMetadata {
 func (c *kubeCluster) spec() hyperbolic.KubernetesClusterSpec {
 	pool := c.pool
 	pool.Region = hyperbolic.Ptr(*c.pool.Region)
+	pool.GPU.Type = hyperbolic.Ptr(*c.pool.GPU.Type)
 	s := hyperbolic.KubernetesClusterSpec{
 		KubernetesVersion: hyperbolic.Ptr(c.version),
 		ControlPlane: hyperbolic.KubernetesClusterControlPlaneSpec{
-			ClassRef: c.classRef,
 			Replicas: hyperbolic.Ptr(c.cpReplicas()),
 		},
 		Pools: &[]hyperbolic.KubernetesClusterNodePoolSpec{pool},
@@ -485,10 +497,6 @@ func (c *kubeCluster) spec() hyperbolic.KubernetesClusterSpec {
 			LocalDisk string `json:"localDisk"`
 		}{LocalDisk: c.localDisk},
 	}
-	if c.cpMachine != nil {
-		m := *c.cpMachine
-		s.ControlPlane.Machine = &m
-	}
 	if c.addOns != nil {
 		addOns := slices.Clone(c.addOns)
 		s.AddOns = &addOns
@@ -496,58 +504,30 @@ func (c *kubeCluster) spec() hyperbolic.KubernetesClusterSpec {
 	return s
 }
 
-// status is what the cluster reports in its phase, the way the API's
-// controller reports it.
+// status is what the cluster reports in its phase, the way the API publishes
+// it: only the five documented conditions, each with the API's own message
+// for its status and no reason, and no controller message.
 func (c *kubeCluster) status() *hyperbolic.KubernetesClusterStatus {
 	nodes := c.pool.NodeCount
-	running, failed, cpUp := c.phase == ClusterPhaseRunning, c.phase == ClusterPhaseFailed, c.controlPlaneUp()
+	running, cpUp := c.phase == ClusterPhaseRunning, c.controlPlaneUp()
 	scalingUp := c.scalingUp()
 
-	cond := func(typ string, ok bool, reason, message string, at time.Time, pendingReason, pendingMessage string) hyperbolic.KubernetesClusterCondition {
+	cond := func(typ string, ok bool, at time.Time) hyperbolic.KubernetesClusterCondition {
+		status := "True"
 		if !ok {
-			reason, message, at = pendingReason, pendingMessage, c.createdAt
-		}
-		status := "False"
-		if ok {
-			status = "True"
+			status, at = "False", c.createdAt
 		}
 		return hyperbolic.KubernetesClusterCondition{
-			Type: typ, Status: status, Reason: reason, Message: message,
+			Type: typ, Status: status, Message: conditionMessages[typ][status],
 			LastTransitionTime: at, ObservedGeneration: hyperbolic.Ptr(c.generation),
 		}
 	}
-	var message string
-	switch c.phase {
-	case ClusterPhasePending:
-		message = "admitting cluster"
-	case ClusterPhaseProvisioning:
-		message = "provisioning control plane"
-	case ClusterPhaseProvisioningWorkers:
-		message = fmt.Sprintf("waiting on %d worker node(s)", nodes)
-	case ClusterPhaseRunning:
-		message = "cluster ready"
-	case ClusterPhaseFailed:
-		message = "bring-up failed"
-	}
-	pendingReason := "Provisioning"
-	if failed {
-		pendingReason = "Failed"
-	}
 	conditions := []hyperbolic.KubernetesClusterCondition{
-		cond(condControlPlaneReady, cpUp, "Ready", "control plane ready at "+c.endpoint(), c.cpReadyAt, pendingReason, "waiting for the hosted apiserver to accept traffic"),
-		cond(condWorkersReady, running && !scalingUp, "Ready", fmt.Sprintf("all %d worker node(s) running with SSH", nodes), c.readyAt, "Provisioning", fmt.Sprintf("0/%d worker node(s) running with SSH", nodes)),
-		cond(condNodesJoined, running, "Joined", "all worker nodes joined the control plane", c.readyAt, "Pending", "waiting for worker nodes to join"),
-		cond(condAddonsReady, running, "Ready", fmt.Sprintf("CNI + %d addon(s) applied", max(len(c.addOns), 2)), c.readyAt, "Pending", "waiting to apply the CNI and addons"),
-		cond(condReady, running && !scalingUp, "Running", "control plane, workers, join and addons all ready", c.readyAt, pendingReason, message),
-	}
-	if scalingUp {
-		conditions[1].Reason, conditions[1].Message = "WorkerNotReady", fmt.Sprintf("%d worker(s) not ready", nodes-c.settled)
-		conditions[4].Reason, conditions[4].Message = "WorkersNotReady", "workers are joining"
-	}
-	if c.scaling() {
-		conditions = append(conditions, hyperbolic.KubernetesClusterCondition{
-			Type: condScaleInProgress, Status: "True", Reason: "Scaling", Message: "node pool change in progress", LastTransitionTime: c.scaledAt,
-		})
+		cond(condControlPlaneReady, cpUp, c.cpReadyAt),
+		cond(condWorkersReady, running && !scalingUp, c.readyAt),
+		cond(condNodesJoined, running, c.readyAt),
+		cond(condAddonsReady, running, c.readyAt),
+		cond(condReady, running && !scalingUp, c.readyAt),
 	}
 
 	readyWorkers, available := 0, 0
@@ -558,7 +538,7 @@ func (c *kubeCluster) status() *hyperbolic.KubernetesClusterStatus {
 		}
 	}
 	readyCP := 0
-	if cpUp && !c.hosted {
+	if cpUp {
 		readyCP = c.cpReplicas()
 	}
 	pool := hyperbolic.KubernetesClusterNodePoolStatus{Name: c.pool.Name, Region: hyperbolic.Ptr(*c.pool.Region)}
@@ -574,7 +554,6 @@ func (c *kubeCluster) status() *hyperbolic.KubernetesClusterStatus {
 	st := &hyperbolic.KubernetesClusterStatus{
 		ObservedGeneration: hyperbolic.Ptr(c.generation),
 		Phase:              hyperbolic.Ptr(c.phase),
-		Message:            hyperbolic.Ptr(message),
 		Conditions:         &conditions,
 		ReadyWorkers:       hyperbolic.Ptr(fmt.Sprintf("%d/%d", readyWorkers, nodes)),
 		ReadyControlPlane:  hyperbolic.Ptr(fmt.Sprintf("%d/%d", readyCP, c.cpReplicas())),
@@ -609,13 +588,11 @@ func (c *kubeCluster) summary() hyperbolic.KubernetesClusterSummary {
 	nodes := c.pool.NodeCount
 	sum := hyperbolic.KubernetesClusterSummary{
 		Name:                 c.name,
-		Namespace:            clusterNamespace,
 		Phase:                st.Phase,
 		Ready:                ready,
 		Terminating:          c.terminating(),
 		Endpoint:             st.ControlPlaneEndpoint,
 		KubernetesVersion:    hyperbolic.Ptr(c.version),
-		ControlPlaneClass:    c.classRef,
 		ControlPlaneReplicas: c.cpReplicas(),
 		Scaling:              scaling,
 		Operational:          ready || scaling,
@@ -624,7 +601,7 @@ func (c *kubeCluster) summary() hyperbolic.KubernetesClusterSummary {
 		DesiredWorkerNodes:   nodes,
 		DesiredGPUCount:      nodes * c.pool.GPU.Count,
 		Pools: []hyperbolic.KubernetesClusterSummaryNodePool{{
-			Name: c.pool.Name, GPUClass: c.pool.GPU.Class, GPUCount: c.pool.GPU.Count, NodeCount: nodes,
+			Name: c.pool.Name, GPUType: hyperbolic.Ptr(*c.pool.GPU.Type), GPUCount: c.pool.GPU.Count, NodeCount: nodes,
 			Region: hyperbolic.Ptr(*c.pool.Region), Scale: c.scaleState(),
 		}},
 	}
@@ -665,7 +642,8 @@ func readyCount(s string) hyperbolic.KubernetesClusterNodeCounts {
 }
 
 // kubeconfig is a per-cluster sign-in kubeconfig shaped like the API's for a
-// class with single sign-on. It points at a host that does not resolve.
+// cluster with SSO sign-in. It points at a host that does not resolve. As the
+// API's, its SSO client id names the account namespace.
 func (c *kubeCluster) kubeconfig() string {
 	return fmt.Sprintf(`apiVersion: v1
 kind: Config
@@ -734,14 +712,20 @@ func (a *api) ListKubernetesGPUOffers(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, offers)
 }
 
-func (a *api) ListKubernetesControlPlaneClasses(w http.ResponseWriter, r *http.Request) {
+func (a *api) GetKubernetesClusterOptions(w http.ResponseWriter, r *http.Request) {
 	if !a.authorized(w, r) {
 		return
 	}
 	a.s.mu.Lock()
-	classes := slices.Clone(a.s.kube.classes)
+	options := a.s.kube.options
 	a.s.mu.Unlock()
-	writeJSON(w, http.StatusOK, classes)
+	if options.KubernetesVersions.SupportedMinors == nil {
+		options.KubernetesVersions.SupportedMinors = []string{}
+	}
+	if options.AddOns == nil {
+		options.AddOns = []hyperbolic.KubernetesClusterAddOn{}
+	}
+	writeJSON(w, http.StatusOK, options)
 }
 
 // ListKubernetesClusters lists the clusters not gone yet, terminating ones
@@ -762,9 +746,9 @@ func (a *api) ListKubernetesClusters(w http.ResponseWriter, r *http.Request) {
 // CreateKubernetesCluster launches a cluster the way the API does: the
 // request is keyed by requestId before anything else is checked, so a replay
 // with the same body answers with the same cluster and one with another body
-// is a 409 CONFLICT. A new launch goes on the default (first) control-plane
-// class, is checked against it, the GPU offers and the balance, and answers
-// Pending.
+// is a 409 CONFLICT. A new launch is checked against the cluster options,
+// the GPU offers (by GPU type and, when it names one, region) and the
+// balance, and answers Pending.
 func (a *api) CreateKubernetesCluster(w http.ResponseWriter, r *http.Request) {
 	if !a.authorized(w, r) {
 		return
@@ -812,16 +796,13 @@ func (a *api) CreateKubernetesCluster(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	class, ok := k.defaultClassLocked()
-	if !ok {
-		writeError(w, http.StatusInternalServerError, "INTERNAL_SERVER_ERROR", "No default control-plane class.")
-		return
-	}
-	if msg := kubernetesVersionProblem(req.KubernetesVersion, class); msg != "" {
+	if msg := kubernetesVersionProblem(req.KubernetesVersion, k.options.KubernetesVersions); msg != "" {
 		writeError(w, http.StatusBadRequest, "BAD_REQUEST", msg)
 		return
 	}
-	offer, ok := k.offerLocked(req.Pool.GPU.Class, req.Pool.GPU.Count, req.Pool.Region, false)
+	// An unknown type, a GPU class name, or a region without the type all
+	// find no offer.
+	offer, ok := k.offerLocked(req.Pool.GPU.Type, req.Pool.GPU.Count, req.Pool.Region)
 	if !ok {
 		writeError(w, http.StatusBadRequest, "BAD_REQUEST", "That GPU configuration is not available right now. Pick another from the catalog.")
 		return
@@ -837,9 +818,6 @@ func (a *api) CreateKubernetesCluster(w http.ResponseWriter, r *http.Request) {
 		request:       canonical,
 		createdAt:     now,
 		displayName:   req.Name,
-		classRef:      class.Metadata.Name,
-		cpMachine:     class.Spec.Machine,
-		hosted:        class.Spec.Provider == "kamaji",
 		version:       defaultKubernetesVersion,
 		localDisk:     "none",
 		generation:    1,
@@ -849,7 +827,7 @@ func (a *api) CreateKubernetesCluster(w http.ResponseWriter, r *http.Request) {
 		pool: hyperbolic.KubernetesClusterNodePoolSpec{
 			Name:      fmt.Sprintf("fake-pool-%d", k.nextID+1),
 			NodeCount: req.Pool.NodeCount,
-			GPU:       hyperbolic.KubernetesClusterNodePoolGPU{Class: req.Pool.GPU.Class, Count: req.Pool.GPU.Count},
+			GPU:       hyperbolic.KubernetesClusterNodePoolGPU{Type: hyperbolic.Ptr(offer.CanonicalGPUType), Count: req.Pool.GPU.Count},
 			// The quoted region is pinned, so the pool is placed where it
 			// was priced.
 			Region: hyperbolic.Ptr(offer.Region),
@@ -857,8 +835,8 @@ func (a *api) CreateKubernetesCluster(w http.ResponseWriter, r *http.Request) {
 		settled: req.Pool.NodeCount,
 	}
 	k.nextID += 2
-	if class.Spec.KubernetesVersions != nil && class.Spec.KubernetesVersions.Default != nil {
-		c.version = *class.Spec.KubernetesVersions.Default
+	if d := k.options.KubernetesVersions.Default; d != nil {
+		c.version = *d
 	}
 	if req.KubernetesVersion != nil {
 		c.version = *req.KubernetesVersion
@@ -888,8 +866,10 @@ func validateCreate(w http.ResponseWriter, req *hyperbolic.CreateKubernetesClust
 	switch {
 	case req.Pool.NodeCount < 1 || req.Pool.NodeCount > 64:
 		return bad("pool.nodeCount must be between 1 and 64")
-	case req.Pool.GPU.Class == "":
-		return bad("pool.gpu.class is required")
+	case req.Pool.GPU.Type == "":
+		return bad("pool.gpu.type is required")
+	case req.Pool.Region != nil && *req.Pool.Region == "":
+		return bad("pool.region must not be empty; omit it for the cheapest offer")
 	case req.Pool.GPU.Count < 1 || req.Pool.GPU.Count > 8:
 		return bad("pool.gpu.count must be between 1 and 8")
 	case req.ControlPlaneReplicas != nil && *req.ControlPlaneReplicas != hyperbolic.CreateKubernetesClusterParamsControlPlaneReplicasN3:
@@ -945,9 +925,9 @@ func (a *api) GetKubernetesKubeconfig(w http.ResponseWriter, r *http.Request, pa
 		writeClusterNotFound(w)
 		return
 	}
-	if a.s.kube.withoutSSO[c.classRef] {
+	if c.noSSO {
 		writeError(w, http.StatusPreconditionFailed, hyperbolic.CodePreconditionFailed,
-			fmt.Sprintf("Control-plane class %q has no SSO, so it has no downloadable kubeconfig", c.classRef))
+			"This cluster has no SSO sign-in, so it has no downloadable kubeconfig.")
 		return
 	}
 	out := hyperbolic.KubernetesClusterKubeconfig{Kubeconfig: nullable.NewNullNullable[string]()}
@@ -1062,7 +1042,7 @@ func (a *api) ScaleKubernetesNodePool(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusConflict, "CONFLICT", "This node group is still adding nodes. Wait for them to join, or remove nodes, before adding more.")
 			return
 		}
-		offer, ok := a.s.kube.offerLocked(c.pool.GPU.Class, c.pool.GPU.Count, c.pool.Region, true)
+		offer, ok := a.s.kube.offerLocked(*c.pool.GPU.Type, c.pool.GPU.Count, c.pool.Region)
 		if !ok {
 			writeError(w, http.StatusBadRequest, "BAD_REQUEST", "That GPU configuration is not available right now, so the group can't grow.")
 			return
@@ -1074,7 +1054,6 @@ func (a *api) ScaleKubernetesNodePool(w http.ResponseWriter, r *http.Request) {
 	}
 	c.pool.NodeCount = req.NodeCount
 	c.generation++
-	c.scaledAt = time.Now().UTC().Truncate(time.Second)
 	writeJSON(w, http.StatusOK, scaleResponse(c, true))
 }
 
@@ -1085,25 +1064,23 @@ func scaleResponse(c *kubeCluster, resized bool) hyperbolic.ScaleKubernetesNodeP
 var kubernetesVersionPattern = regexp.MustCompile(`^v?(\d+)\.(\d+)(?:\.\d+)?$`)
 
 // kubernetesVersionProblem mirrors the API's create-time check: a version must
-// be well formed, and its minor listed in the class's supportedMinors when the
-// class lists any. It returns the API's message, or "" when the version is
-// acceptable or absent.
-func kubernetesVersionProblem(version *string, class hyperbolic.KubernetesControlPlaneClass) string {
+// be well formed, and its minor listed in supportedMinors when that lists any.
+// It returns the API's message, or "" when the version is acceptable or
+// absent.
+func kubernetesVersionProblem(version *string, versions hyperbolic.KubernetesVersions) string {
 	if version == nil {
 		return ""
 	}
 	m := kubernetesVersionPattern.FindStringSubmatch(*version)
 	if m == nil {
-		return fmt.Sprintf("%q is not a Kubernetes version. Use the form v1.35.12, or omit it for the class default.", *version)
+		return fmt.Sprintf("%q is not a Kubernetes version. Use the form v1.35.12, or omit it for the default.", *version)
 	}
-	kv := class.Spec.KubernetesVersions
-	if kv == nil || kv.SupportedMinors == nil || len(*kv.SupportedMinors) == 0 {
+	if len(versions.SupportedMinors) == 0 {
 		return ""
 	}
 	minor := m[1] + "." + m[2]
-	if slices.Contains(*kv.SupportedMinors, minor) {
+	if slices.Contains(versions.SupportedMinors, minor) {
 		return ""
 	}
-	return fmt.Sprintf("Control-plane class %q does not support Kubernetes %s. Supported: %s.",
-		class.Metadata.Name, minor, strings.Join(*kv.SupportedMinors, ", "))
+	return fmt.Sprintf("Kubernetes %s is not supported. Supported: %s.", minor, strings.Join(versions.SupportedMinors, ", "))
 }

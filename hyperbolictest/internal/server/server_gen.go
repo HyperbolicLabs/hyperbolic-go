@@ -57,12 +57,12 @@ type ServerInterface interface {
 	// RenameKubernetesCluster Rename a cluster
 	// (POST /v2/kubernetes/clusters/rename)
 	RenameKubernetesCluster(w http.ResponseWriter, r *http.Request)
-	// ListKubernetesControlPlaneClasses List control-plane classes
-	// (GET /v2/kubernetes/control-plane-classes)
-	ListKubernetesControlPlaneClasses(w http.ResponseWriter, r *http.Request)
 	// ListKubernetesGPUOffers List cluster GPU offers
 	// (GET /v2/kubernetes/gpu-offers)
 	ListKubernetesGPUOffers(w http.ResponseWriter, r *http.Request)
+	// GetKubernetesClusterOptions Get cluster options
+	// (GET /v2/kubernetes/options)
+	GetKubernetesClusterOptions(w http.ResponseWriter, r *http.Request)
 	// GetActiveRentalSummary Get a summary of active rentals
 	// (GET /v2/on-demand/active-rental-summary)
 	GetActiveRentalSummary(w http.ResponseWriter, r *http.Request)
@@ -340,11 +340,11 @@ func (siw *ServerInterfaceWrapper) RenameKubernetesCluster(w http.ResponseWriter
 	handler.ServeHTTP(w, r)
 }
 
-// ListKubernetesControlPlaneClasses operation middleware
-func (siw *ServerInterfaceWrapper) ListKubernetesControlPlaneClasses(w http.ResponseWriter, r *http.Request) {
+// ListKubernetesGPUOffers operation middleware
+func (siw *ServerInterfaceWrapper) ListKubernetesGPUOffers(w http.ResponseWriter, r *http.Request) {
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ListKubernetesControlPlaneClasses(w, r)
+		siw.Handler.ListKubernetesGPUOffers(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -354,11 +354,11 @@ func (siw *ServerInterfaceWrapper) ListKubernetesControlPlaneClasses(w http.Resp
 	handler.ServeHTTP(w, r)
 }
 
-// ListKubernetesGPUOffers operation middleware
-func (siw *ServerInterfaceWrapper) ListKubernetesGPUOffers(w http.ResponseWriter, r *http.Request) {
+// GetKubernetesClusterOptions operation middleware
+func (siw *ServerInterfaceWrapper) GetKubernetesClusterOptions(w http.ResponseWriter, r *http.Request) {
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ListKubernetesGPUOffers(w, r)
+		siw.Handler.GetKubernetesClusterOptions(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1320,8 +1320,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v2/kubernetes/clusters/kubeconfig", wrapper.GetKubernetesKubeconfig)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/kubernetes/clusters/pools/scale", wrapper.ScaleKubernetesNodePool)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/kubernetes/clusters/rename", wrapper.RenameKubernetesCluster)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v2/kubernetes/control-plane-classes", wrapper.ListKubernetesControlPlaneClasses)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v2/kubernetes/gpu-offers", wrapper.ListKubernetesGPUOffers)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v2/kubernetes/options", wrapper.GetKubernetesClusterOptions)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v2/on-demand/active-rental-summary", wrapper.GetActiveRentalSummary)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/on-demand/convert-to-reserved", wrapper.ConvertRentalToReserved)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/on-demand/extend-reserved", wrapper.ExtendReservedRental)

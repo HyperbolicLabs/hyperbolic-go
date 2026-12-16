@@ -37,20 +37,6 @@ type KubernetesService struct {
 	t *transport
 }
 
-// ControlPlaneClasses calls GET /v2/kubernetes/control-plane-classes: list
-// control-plane classes.
-//
-// The control-plane classes clusters run on, each with its Kubernetes versions
-// and add-on catalog. A cluster's `controlPlaneClass` names one.
-func (s *KubernetesService) ControlPlaneClasses(ctx context.Context) ([]KubernetesControlPlaneClass, error) {
-	c := call{method: http.MethodGet, path: "/v2/kubernetes/control-plane-classes", idempotent: true}
-	var out []KubernetesControlPlaneClass
-	if err := s.t.do(ctx, c, &out); err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
 // CreateCluster calls POST /v2/kubernetes/clusters: create a cluster.
 //
 // Launch a managed Kubernetes cluster with one GPU node group, priced from `GET
@@ -121,8 +107,8 @@ func (p GetKubernetesClusterParams) query() url.Values {
 //
 // The cluster's SSO kubeconfig, as YAML text in `kubeconfig`, which is `null`
 // until the control plane is up. It signs you in through your browser
-// (kubelogin) as yourself and carries no credential of its own. A control-plane
-// class without SSO has no downloadable kubeconfig, which is `412
+// (kubelogin) as yourself and carries no credential of its own. A cluster
+// without SSO sign-in has no downloadable kubeconfig, which is `412
 // PRECONDITION_FAILED`.
 func (s *KubernetesService) Kubeconfig(ctx context.Context, params GetKubernetesKubeconfigParams) (*KubernetesClusterKubeconfig, error) {
 	c := call{method: http.MethodGet, path: "/v2/kubernetes/clusters/kubeconfig", idempotent: true, query: params.query()}
@@ -150,6 +136,19 @@ func (s *KubernetesService) ListClusters(ctx context.Context) ([]KubernetesClust
 		return nil, err
 	}
 	return out, nil
+}
+
+// Options calls GET /v2/kubernetes/options: get cluster options.
+//
+// The Kubernetes versions and add-ons a new cluster can be created with. Pass
+// them as `kubernetesVersion` and `addOns` to `POST /v2/kubernetes/clusters`.
+func (s *KubernetesService) Options(ctx context.Context) (*KubernetesClusterOptions, error) {
+	c := call{method: http.MethodGet, path: "/v2/kubernetes/options", idempotent: true}
+	var out KubernetesClusterOptions
+	if err := s.t.do(ctx, c, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
 }
 
 // RenameCluster calls POST /v2/kubernetes/clusters/rename: rename a cluster.
@@ -197,13 +196,13 @@ func (s *KubernetesService) ScaleNodePool(ctx context.Context, params ScaleKuber
 
 // CreateKubernetesClusterParams defines model for CreateKubernetesClusterParams.
 type CreateKubernetesClusterParams struct {
-	// AddOns Add-on names from the cluster's control-plane class's `spec.addOns`. Omit to install the class's default add-ons; a non-empty list replaces them.
+	// AddOns Add-on names from `GET /v2/kubernetes/options`. Omit to install the add-ons marked `default`; a non-empty list replaces them.
 	AddOns *[]string `json:"addOns,omitempty"`
 
 	// ControlPlaneReplicas Control-plane replicas. Only 3 is supported.
 	ControlPlaneReplicas *CreateKubernetesClusterParamsControlPlaneReplicas `json:"controlPlaneReplicas,omitempty"`
 
-	// KubernetesVersion A version whose minor the cluster's control-plane class lists in `spec.kubernetesVersions.supportedMinors`, such as `v1.35.12`. Anything else is a 400 before the cluster is created. Omit for the class default.
+	// KubernetesVersion A version whose minor `GET /v2/kubernetes/options` lists in `kubernetesVersions.supportedMinors`, such as `v1.35.12`. Anything else is a 400 before the cluster is created. Omit for `kubernetesVersions.default`.
 	KubernetesVersion *string `json:"kubernetesVersion,omitempty"`
 
 	// LocalDisk How each worker's local NVMe is set up: `none` leaves it untouched, `ephemeral` formats it as scratch space, `topolvm` installs a CSI driver and a default StorageClass that carves volumes from it.
@@ -215,11 +214,13 @@ type CreateKubernetesClusterParams struct {
 	// Pool The cluster's one GPU node group.
 	Pool struct {
 		GPU struct {
-			// Class The `gpuClass` of an offer from `GET /v2/kubernetes/gpu-offers`.
-			Class string `json:"class"`
-
 			// Count GPUs per node. Must equal the offer's `gpusPerNode`.
 			Count int `json:"count"`
+
+			// Type The `canonicalGpuType` of an offer from `GET /v2/kubernetes/gpu-offers`.
+			//
+			// Examples: h100, h200
+			Type string `json:"type"`
 		} `json:"gpu"`
 
 		// Name A label for the node group within this request. The server assigns the node group's name and returns it in `spec.pools[].name`.
@@ -228,7 +229,7 @@ type CreateKubernetesClusterParams struct {
 		// NodeCount Worker nodes. Each node is a whole machine.
 		NodeCount int `json:"nodeCount"`
 
-		// Region The region of the offer to launch in. Omit to take the cheapest offer for the GPU class.
+		// Region The region of the offer to launch in. Omit to take the cheapest offer for the GPU type. A GPU type the region does not offer is a 400.
 		Region *string `json:"region,omitempty"`
 	} `json:"pool"`
 
@@ -335,29 +336,32 @@ type KubernetesCluster struct {
 	Status *KubernetesClusterStatus `json:"status,omitempty"`
 }
 
-// KubernetesClusterAddOn An add-on a cluster of this class can run.
+// KubernetesClusterAddOn An add-on a new cluster can run.
 type KubernetesClusterAddOn struct {
-	// Default Installed when a cluster names no add-ons.
-	Default     *bool   `json:"default,omitempty"`
+	// Default Installed when a create names no add-ons.
+	Default     bool    `json:"default"`
 	Description *string `json:"description,omitempty"`
-	Name        string  `json:"name"`
-	Version     string  `json:"version"`
+
+	// Name Pass in `addOns` when creating a cluster.
+	Name    string `json:"name"`
+	Version string `json:"version"`
 }
 
 // KubernetesClusterCondition One bring-up or health signal. The control-plane and worker conditions progress concurrently, so read each one rather than treating bring-up as a single sequence.
 type KubernetesClusterCondition struct {
 	// LastTransitionTime Example: 2025-01-31T12:00:00.000Z
 	LastTransitionTime time.Time `json:"lastTransitionTime"`
-	Message            string    `json:"message"`
-	ObservedGeneration *int      `json:"observedGeneration,omitempty"`
-	Reason             string    `json:"reason"`
+
+	// Message What `status` means for this stage, for display.
+	Message            string `json:"message"`
+	ObservedGeneration *int   `json:"observedGeneration,omitempty"`
 
 	// Status `True`, `False` or `Unknown`.
 	//
 	// Examples: True, False, Unknown
 	Status string `json:"status"`
 
-	// Type The stage this condition reports on.
+	// Type The stage this condition reports on: `ControlPlaneReady`, `WorkersReady`, `NodesJoined`, `AddonsReady` or `Ready`. Ignore types you don't know; more may be added.
 	//
 	// Examples: ControlPlaneReady, WorkersReady, NodesJoined, AddonsReady, Ready
 	Type string `json:"type"`
@@ -365,12 +369,8 @@ type KubernetesClusterCondition struct {
 
 // KubernetesClusterControlPlaneSpec The control plane as requested.
 type KubernetesClusterControlPlaneSpec struct {
-	// ClassRef The control-plane class the cluster was created with.
-	ClassRef string `json:"classRef"`
-
-	// Machine The size of one control-plane machine.
-	Machine  *KubernetesClusterMachineShape `json:"machine,omitempty"`
-	Replicas *int                           `json:"replicas,omitempty"`
+	// Replicas Control-plane replicas.
+	Replicas *int `json:"replicas,omitempty"`
 }
 
 // KubernetesClusterKubeconfig defines model for KubernetesClusterKubeconfig.
@@ -379,21 +379,9 @@ type KubernetesClusterKubeconfig struct {
 	Kubeconfig nullable.Nullable[string] `json:"kubeconfig"`
 }
 
-// KubernetesClusterMachineShape The size of one control-plane machine.
-type KubernetesClusterMachineShape struct {
-	// CPU vCPUs.
-	CPU int `json:"cpu"`
-
-	// DiskGiB Root disk in GiB.
-	DiskGiB int `json:"diskGiB"`
-
-	// MemoryGiB RAM in GiB.
-	MemoryGiB int `json:"memoryGiB"`
-}
-
 // KubernetesClusterMetadata Identity and lifecycle markers of a managed cluster.
 type KubernetesClusterMetadata struct {
-	// Annotations `hyperbolic.ai/display-name` holds the name set with `POST /v2/kubernetes/clusters/rename`.
+	// Annotations Only `hyperbolic.ai/display-name`, which holds the name set at create or with `POST /v2/kubernetes/clusters/rename`.
 	Annotations *map[string]string `json:"annotations,omitempty"`
 
 	// CreationTimestamp Example: 2025-01-31T12:00:00.000Z
@@ -409,9 +397,6 @@ type KubernetesClusterMetadata struct {
 
 	// Name The cluster's identifier. Pass it as `name` to every other cluster operation.
 	Name string `json:"name"`
-
-	// Namespace The account namespace the cluster lives in.
-	Namespace *string `json:"namespace,omitempty"`
 }
 
 // KubernetesClusterNodeCounts Ready and desired node counts.
@@ -422,11 +407,13 @@ type KubernetesClusterNodeCounts struct {
 
 // KubernetesClusterNodePoolGPU The GPUs on each node of a node group.
 type KubernetesClusterNodePoolGPU struct {
-	// Class GPU class of every node.
-	Class string `json:"class"`
-
 	// Count GPUs per node.
 	Count int `json:"count"`
+
+	// Type The GPU type of every node, as offers report it in `canonicalGpuType`.
+	//
+	// Examples: h100, h200
+	Type *string `json:"type,omitempty"`
 }
 
 // KubernetesClusterNodePoolSpec A node group as requested.
@@ -447,7 +434,9 @@ type KubernetesClusterNodePoolStatus struct {
 	// AvailableNodes Ready workers with all of their GPUs available.
 	AvailableNodes *int `json:"availableNodes,omitempty"`
 
-	// BlockedReason Why the group's current change is blocked. Absent when it is not.
+	// BlockedReason Why the group's current change is blocked: `InsufficientCapacity` while it waits for GPUs, `Blocked` for any other reason. Absent when it is not.
+	//
+	// Examples: InsufficientCapacity, Blocked
 	BlockedReason *string `json:"blockedReason,omitempty"`
 
 	// CurrentNodes Workers that exist and are not being removed.
@@ -465,6 +454,14 @@ type KubernetesClusterNodePoolStatus struct {
 	SettledNodes *int `json:"settledNodes,omitempty"`
 }
 
+// KubernetesClusterOptions What a new cluster can be created with: its Kubernetes versions and add-on catalog.
+type KubernetesClusterOptions struct {
+	AddOns []KubernetesClusterAddOn `json:"addOns"`
+
+	// KubernetesVersions The Kubernetes versions a new cluster can run.
+	KubernetesVersions KubernetesVersions `json:"kubernetesVersions"`
+}
+
 // KubernetesClusterOwner Who launched the cluster.
 type KubernetesClusterOwner struct {
 	OrgID  nullable.Nullable[string] `json:"orgId"`
@@ -473,7 +470,7 @@ type KubernetesClusterOwner struct {
 
 // KubernetesClusterSpec What the cluster was asked to be.
 type KubernetesClusterSpec struct {
-	// AddOns Add-ons requested by name. Absent means the class's default add-ons.
+	// AddOns Add-ons requested by name. Absent means the default add-ons of `GET /v2/kubernetes/options`.
 	AddOns *[]string `json:"addOns,omitempty"`
 	Cni    *struct {
 		Name string `json:"name"`
@@ -508,7 +505,6 @@ type KubernetesClusterStatus struct {
 
 	// KubernetesVersion The version running, which can differ from the one requested.
 	KubernetesVersion *string `json:"kubernetesVersion,omitempty"`
-	Message           *string `json:"message,omitempty"`
 
 	// ObservedGeneration The `metadata.generation` last processed. Lower than it means the latest change is not reflected yet.
 	ObservedGeneration *int `json:"observedGeneration,omitempty"`
@@ -528,7 +524,6 @@ type KubernetesClusterStatus struct {
 
 // KubernetesClusterSummary A managed cluster as listed.
 type KubernetesClusterSummary struct {
-	ControlPlaneClass    string                                         `json:"controlPlaneClass"`
 	ControlPlaneNodes    nullable.Nullable[KubernetesClusterNodeCounts] `json:"controlPlaneNodes"`
 	ControlPlaneReplicas int                                            `json:"controlPlaneReplicas"`
 	DesiredGPUCount      int                                            `json:"desiredGpuCount"`
@@ -539,7 +534,6 @@ type KubernetesClusterSummary struct {
 	Endpoint          *string `json:"endpoint,omitempty"`
 	KubernetesVersion *string `json:"kubernetesVersion,omitempty"`
 	Name              string  `json:"name"`
-	Namespace         string  `json:"namespace"`
 
 	// Operational Past bring-up and usable: ready, or held back only by a node-group change.
 	Operational bool                               `json:"operational"`
@@ -555,10 +549,11 @@ type KubernetesClusterSummary struct {
 
 // KubernetesClusterSummaryNodePool One node group of a listed cluster.
 type KubernetesClusterSummaryNodePool struct {
-	GPUClass string `json:"gpuClass"`
-
 	// GPUCount GPUs per node.
-	GPUCount   int                                             `json:"gpuCount"`
+	GPUCount int `json:"gpuCount"`
+
+	// GPUType The GPU type of every node, as offers report it in `canonicalGpuType`.
+	GPUType    *string                                         `json:"gpuType,omitempty"`
 	Name       string                                          `json:"name"`
 	NodeCount  int                                             `json:"nodeCount"`
 	ReadyNodes *int                                            `json:"readyNodes,omitempty"`
@@ -581,43 +576,14 @@ type KubernetesClusterWithOwner struct {
 	Status *KubernetesClusterStatus `json:"status,omitempty"`
 }
 
-// KubernetesControlPlaneClass A control-plane configuration: its backend, machine size, Kubernetes versions and add-on catalog.
-type KubernetesControlPlaneClass struct {
-	Metadata struct {
-		// Name The class name, as a cluster's `controlPlaneClass` reports it.
-		Name string `json:"name"`
-	} `json:"metadata"`
-
-	// Spec What a control-plane class offers.
-	Spec KubernetesControlPlaneClassSpec `json:"spec"`
-}
-
-// KubernetesControlPlaneClassSpec What a control-plane class offers.
-type KubernetesControlPlaneClassSpec struct {
-	AddOns             *[]KubernetesClusterAddOn `json:"addOns,omitempty"`
-	KubernetesVersions *struct {
-		Default         *string   `json:"default,omitempty"`
-		SupportedMinors *[]string `json:"supportedMinors,omitempty"`
-	} `json:"kubernetesVersions,omitempty"`
-
-	// Machine The size of each control-plane machine.
-	Machine *KubernetesClusterMachineShape `json:"machine,omitempty"`
-
-	// Provider The control-plane backend. `kamaji` is hosted and has no control-plane nodes.
-	//
-	// Examples: kamaji
-	Provider string `json:"provider"`
-}
-
 // KubernetesGPUOffer A GPU configuration a cluster's node group can be launched with.
 type KubernetesGPUOffer struct {
-	// CanonicalGPUType The GPU type as rentals report it in `gpuType`.
+	// CanonicalGPUType The GPU type as rentals report it in `gpuType`. Pass as `pool.gpu.type`, with this offer's `region`, when creating a cluster.
+	//
+	// Examples: h100, h200
 	CanonicalGPUType string `json:"canonicalGpuType"`
 	Connection       string `json:"connection"`
 	FormFactor       string `json:"formFactor"`
-
-	// GPUClass Pass as `pool.gpu.class` when creating a cluster.
-	GPUClass string `json:"gpuClass"`
 
 	// GPUType Display name, such as `H100`.
 	GPUType string `json:"gpuType"`
@@ -627,11 +593,8 @@ type KubernetesGPUOffer struct {
 	ID          string `json:"id"`
 
 	// InStock GPUs available now.
-	InStock int `json:"inStock"`
-
-	// LegacyGPUClass An older name for this class that node groups created before it was renamed still carry.
-	LegacyGPUClass *string                   `json:"legacyGpuClass,omitempty"`
-	Machine        KubernetesGPUOfferMachine `json:"machine"`
+	InStock int                       `json:"inStock"`
+	Machine KubernetesGPUOfferMachine `json:"machine"`
 
 	// MaxNodes Whole nodes available now, or `null` where capacity is not reported.
 	MaxNodes nullable.Nullable[int] `json:"maxNodes"`
@@ -915,6 +878,15 @@ func (t *KubernetesNodePoolScaleState) UnmarshalJSON(b []byte) error {
 	return err
 }
 
+// KubernetesVersions The Kubernetes versions a new cluster can run.
+type KubernetesVersions struct {
+	// Default The version a create that omits `kubernetesVersion` gets.
+	Default *string `json:"default,omitempty"`
+
+	// SupportedMinors The minors, such as `1.35`, a create's `kubernetesVersion` may name. Empty accepts any version.
+	SupportedMinors []string `json:"supportedMinors"`
+}
+
 // NodePoolRemoving The node group is being removed.
 type NodePoolRemoving struct {
 	Kind  NodePoolRemovingKind `json:"kind"`
@@ -945,9 +917,12 @@ type NodePoolScaleBlocked struct {
 	Capacity bool                     `json:"capacity"`
 	From     int                      `json:"from"`
 	Kind     NodePoolScaleBlockedKind `json:"kind"`
-	Message  *string                  `json:"message,omitempty"`
-	Reason   string                   `json:"reason"`
-	To       int                      `json:"to"`
+
+	// Reason `InsufficientCapacity` while the change waits for GPUs, `Blocked` for any other reason.
+	//
+	// Examples: InsufficientCapacity, Blocked
+	Reason string `json:"reason"`
+	To     int    `json:"to"`
 }
 
 // NodePoolScaleBlockedKind defines model for NodePoolScaleBlocked.Kind.

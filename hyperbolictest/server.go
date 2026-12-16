@@ -28,10 +28,10 @@ limitations under the License.
 // API. When the two disagree, the live API wins and this package should be
 // fixed.
 //
-// It also models managed Kubernetes clusters: GPU offers, control-plane
-// classes, and a cluster's create, bring-up, kubeconfig, rename, scale and
-// delete. Those operations are not published yet, so this part follows them
-// as merged in HyperbolicLabs/hyperbolic-monorepo#2208 rather than the live
+// It also models managed Kubernetes clusters: GPU offers, cluster options,
+// and a cluster's create, bring-up, kubeconfig, rename, scale and delete.
+// Those operations are not published yet, so this part follows them as
+// HyperbolicLabs/hyperbolic-monorepo#2316 publishes them rather than the live
 // API. A cluster moves along as it is read with GetCluster, and
 // SetClusterReadyAfter, SetClusterPhase, SetClusterTeardownAfter and
 // FinishClusterDeletion control how.

@@ -50,8 +50,8 @@ const (
 	// body. The message tells them apart; the API exposes no finer code.
 	CodeConflict = "CONFLICT"
 	// CodePreconditionFailed is returned (status 412) for the kubeconfig of a
-	// cluster whose control-plane class has no SSO: the API hands out only
-	// SSO kubeconfigs, never the cluster's administrator credential.
+	// cluster without SSO sign-in: the API hands out only SSO kubeconfigs,
+	// never the cluster's administrator credential.
 	CodePreconditionFailed = "PRECONDITION_FAILED"
 	// The SSH key codes are documented by the spec. Saving a key the account
 	// already has, with the same type and body, returns

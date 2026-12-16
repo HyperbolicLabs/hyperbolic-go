@@ -135,10 +135,10 @@ func ExampleRentalsService_ListActiveAll() {
 // Launch a Kubernetes cluster with one node of the cheapest 8-GPU offer and
 // wait until it is Ready. The create is keyed by a request id, so a create
 // whose outcome is unknown is repeated with the same id and body instead of
-// launching a second cluster. Every cluster launches on the API's default
-// control-plane class. The Kubernetes operations are not published yet
-// (HyperbolicLabs/hyperbolic-monorepo#2208 merged them; the API publishes them
-// when it deploys).
+// launching a second cluster. The pool names its GPU by the offer's
+// CanonicalGPUType, in the offer's region. The Kubernetes operations are not
+// published yet (HyperbolicLabs/hyperbolic-monorepo#2208 merged them, and #2316
+// changes them before the API publishes them).
 func ExampleKubernetesService_CreateCluster() {
 	ctx := context.Background()
 	client, err := hyperbolic.NewClient(os.Getenv("HYPERBOLIC_API_KEY"))
@@ -162,7 +162,7 @@ func ExampleKubernetesService_CreateCluster() {
 	}
 	params.Pool.Name = "workers"
 	params.Pool.NodeCount = 1
-	params.Pool.GPU.Class = offer.GPUClass
+	params.Pool.GPU.Type = offer.CanonicalGPUType
 	params.Pool.GPU.Count = offer.GpusPerNode
 	params.Pool.Region = hyperbolic.Ptr(offer.Region)
 

@@ -219,9 +219,9 @@ services:
       GPUOffers:
         operation: kubernetes-listGpuOffers
         id: ListKubernetesGPUOffers
-      ControlPlaneClasses:
-        operation: kubernetes-listControlPlaneClasses
-        id: ListKubernetesControlPlaneClasses
+      Options:
+        operation: kubernetes-getClusterOptions
+        id: GetKubernetesClusterOptions
 
 enums:
   GPUFormFactor:

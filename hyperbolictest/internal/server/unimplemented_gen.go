@@ -41,11 +41,6 @@ func (Unimplemented) GetBalance(w http.ResponseWriter, _ *http.Request) {
 	http.Error(w, `{"code":"NOT_IMPLEMENTED","message":"hyperbolictest does not model Balances.Get"}`, http.StatusNotImplemented)
 }
 
-// ListKubernetesControlPlaneClasses answers GET /v2/kubernetes/control-plane-classes with 501.
-func (Unimplemented) ListKubernetesControlPlaneClasses(w http.ResponseWriter, _ *http.Request) {
-	http.Error(w, `{"code":"NOT_IMPLEMENTED","message":"hyperbolictest does not model Kubernetes.ControlPlaneClasses"}`, http.StatusNotImplemented)
-}
-
 // CreateKubernetesCluster answers POST /v2/kubernetes/clusters with 501.
 func (Unimplemented) CreateKubernetesCluster(w http.ResponseWriter, _ *http.Request) {
 	http.Error(w, `{"code":"NOT_IMPLEMENTED","message":"hyperbolictest does not model Kubernetes.CreateCluster"}`, http.StatusNotImplemented)
@@ -74,6 +69,11 @@ func (Unimplemented) GetKubernetesKubeconfig(w http.ResponseWriter, _ *http.Requ
 // ListKubernetesClusters answers GET /v2/kubernetes/clusters with 501.
 func (Unimplemented) ListKubernetesClusters(w http.ResponseWriter, _ *http.Request) {
 	http.Error(w, `{"code":"NOT_IMPLEMENTED","message":"hyperbolictest does not model Kubernetes.ListClusters"}`, http.StatusNotImplemented)
+}
+
+// GetKubernetesClusterOptions answers GET /v2/kubernetes/options with 501.
+func (Unimplemented) GetKubernetesClusterOptions(w http.ResponseWriter, _ *http.Request) {
+	http.Error(w, `{"code":"NOT_IMPLEMENTED","message":"hyperbolictest does not model Kubernetes.Options"}`, http.StatusNotImplemented)
 }
 
 // RenameKubernetesCluster answers POST /v2/kubernetes/clusters/rename with 501.

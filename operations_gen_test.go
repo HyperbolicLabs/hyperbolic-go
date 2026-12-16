@@ -41,12 +41,6 @@ var generatedOperations = []generatedOperation{
 		},
 	},
 	{
-		name: "Kubernetes.ControlPlaneClasses", verb: "GET", path: "/v2/kubernetes/control-plane-classes", id: "ListKubernetesControlPlaneClasses", idempotent: true,
-		call: func(ctx context.Context, c *hyperbolic.Client) (any, error) {
-			return c.Kubernetes.ControlPlaneClasses(ctx)
-		},
-	},
-	{
 		name: "Kubernetes.CreateCluster", verb: "POST", path: "/v2/kubernetes/clusters", id: "CreateKubernetesCluster", idempotent: true,
 		call: func(ctx context.Context, c *hyperbolic.Client) (any, error) {
 			return c.Kubernetes.CreateCluster(ctx, hyperbolic.CreateKubernetesClusterParams{})
@@ -80,6 +74,12 @@ var generatedOperations = []generatedOperation{
 		name: "Kubernetes.ListClusters", verb: "GET", path: "/v2/kubernetes/clusters", id: "ListKubernetesClusters", idempotent: true,
 		call: func(ctx context.Context, c *hyperbolic.Client) (any, error) {
 			return c.Kubernetes.ListClusters(ctx)
+		},
+	},
+	{
+		name: "Kubernetes.Options", verb: "GET", path: "/v2/kubernetes/options", id: "GetKubernetesClusterOptions", idempotent: true,
+		call: func(ctx context.Context, c *hyperbolic.Client) (any, error) {
+			return c.Kubernetes.Options(ctx)
 		},
 	},
 	{

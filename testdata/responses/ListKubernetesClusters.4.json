@@ -1,6 +1,5 @@
 [
   {
-    "controlPlaneClass": "sample",
     "controlPlaneNodes": {
       "desired": 7,
       "ready": 7
@@ -12,13 +11,12 @@
     "endpoint": "sample",
     "kubernetesVersion": "sample",
     "name": "sample",
-    "namespace": "sample",
     "operational": true,
     "phase": "sample",
     "pools": [
       {
-        "gpuClass": "sample",
         "gpuCount": 7,
+        "gpuType": "sample",
         "name": "sample",
         "nodeCount": 7,
         "readyNodes": 7,
