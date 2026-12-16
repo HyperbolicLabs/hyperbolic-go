@@ -35,21 +35,20 @@ import (
 	hyperbolic "github.com/HyperbolicLabs/hyperbolic-go"
 )
 
-// Managed Kubernetes paths served by the fake. These operations are proposed
-// in HyperbolicLabs/hyperbolic-monorepo#2208 and not published yet, so the
-// fake follows that proposal.
+// Managed Kubernetes paths served by the fake. These operations merged in
+// HyperbolicLabs/hyperbolic-monorepo#2208 and are not in the published spec
+// yet, so the fake follows that merged version.
 const (
 	// PathKubernetesClusters lists (GET) and creates (POST) clusters.
 	PathKubernetesClusters = "/v2/kubernetes/clusters"
 	// PathKubernetesCluster reads one cluster (GET).
-	PathKubernetesCluster                  = "/v2/kubernetes/clusters/cluster"
-	PathKubernetesKubeconfig               = "/v2/kubernetes/clusters/kubeconfig"
-	PathKubernetesDeleteCluster            = "/v2/kubernetes/clusters/delete"
-	PathKubernetesRenameCluster            = "/v2/kubernetes/clusters/rename"
-	PathKubernetesScaleNodePool            = "/v2/kubernetes/clusters/pools/scale"
-	PathKubernetesGPUOffers                = "/v2/kubernetes/gpu-offers"
-	PathKubernetesControlPlaneClasses      = "/v2/kubernetes/control-plane-classes"
-	PathKubernetesDefaultControlPlaneClass = "/v2/kubernetes/control-plane-classes/default"
+	PathKubernetesCluster             = "/v2/kubernetes/clusters/cluster"
+	PathKubernetesKubeconfig          = "/v2/kubernetes/clusters/kubeconfig"
+	PathKubernetesDeleteCluster       = "/v2/kubernetes/clusters/delete"
+	PathKubernetesRenameCluster       = "/v2/kubernetes/clusters/rename"
+	PathKubernetesScaleNodePool       = "/v2/kubernetes/clusters/pools/scale"
+	PathKubernetesGPUOffers           = "/v2/kubernetes/gpu-offers"
+	PathKubernetesControlPlaneClasses = "/v2/kubernetes/control-plane-classes"
 )
 
 // The phases a fake cluster goes through. The API reports a phase as a plain
@@ -127,7 +126,8 @@ func DefaultKubernetesGPUOffers() []hyperbolic.KubernetesGPUOffer {
 
 // DefaultKubernetesControlPlaneClasses is the set of control-plane classes a
 // new Server starts with: a dedicated control plane, the default, and a
-// hosted one. The first class is the one DefaultControlPlaneClass returns.
+// hosted one. Every cluster launches on the first class, as the API launches
+// every cluster on its default class.
 func DefaultKubernetesControlPlaneClasses() []hyperbolic.KubernetesControlPlaneClass {
 	addOns := func() *[]hyperbolic.KubernetesClusterAddOn {
 		return &[]hyperbolic.KubernetesClusterAddOn{
@@ -219,6 +219,9 @@ type kubeCluster struct {
 	// change settles on the next GetCluster read.
 	settled  int
 	scaledAt time.Time
+	// noCapacity holds a scale-up waiting for GPU capacity: it does not
+	// settle, and it reads as blocked until withdrawn or capacity returns.
+	noCapacity bool
 
 	deletedAt     time.Time
 	teardownAfter int
@@ -265,6 +268,22 @@ func (s *Server) SetClusterPhase(name, phase string) bool {
 	}
 	c.readyAfter = 0
 	c.setPhase(phase, time.Now().UTC().Truncate(time.Second))
+	return true
+}
+
+// SetClusterCapacity sets whether a cluster's node group can find GPU
+// capacity. Without it, a scale-up does not settle and its scale state reads
+// blocked (InsufficientCapacity), which is the only increase the API lets a
+// caller withdraw with cancel. Restoring capacity lets a waiting increase
+// settle on the next GetCluster read. It reports whether the cluster exists.
+func (s *Server) SetClusterCapacity(name string, available bool) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	c, ok := s.kube.clusters[name]
+	if !ok {
+		return false
+	}
+	c.noCapacity = !available
 	return true
 }
 
@@ -315,7 +334,7 @@ func (s *Server) SetKubernetesClassesWithoutSSO(names ...string) {
 }
 
 // SetKubernetesControlPlaneClasses replaces the control-plane classes. The
-// first is the one DefaultControlPlaneClass returns.
+// first is the default: every cluster created afterwards launches on it.
 func (s *Server) SetKubernetesControlPlaneClasses(classes ...hyperbolic.KubernetesControlPlaneClass) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -327,13 +346,13 @@ func (k *kubeState) removeLocked(name string) {
 	k.order = slices.DeleteFunc(k.order, func(n string) bool { return n == name })
 }
 
-func (k *kubeState) classLocked(name string) (hyperbolic.KubernetesControlPlaneClass, bool) {
-	for _, c := range k.classes {
-		if c.Metadata.Name == name {
-			return c, true
-		}
+// defaultClassLocked is the class every cluster launches on: the first one.
+// The API takes no class on create.
+func (k *kubeState) defaultClassLocked() (hyperbolic.KubernetesControlPlaneClass, bool) {
+	if len(k.classes) == 0 {
+		return hyperbolic.KubernetesControlPlaneClass{}, false
 	}
-	return hyperbolic.KubernetesControlPlaneClass{}, false
+	return k.classes[0], true
 }
 
 // offerLocked prices a pool as the API does: the cheapest offer of its GPU
@@ -386,7 +405,9 @@ func (c *kubeCluster) setPhase(phase string, now time.Time) {
 // moves on.
 func (c *kubeCluster) observe(now time.Time) {
 	c.reads++
-	c.settled = c.pool.NodeCount
+	if !c.blocked() {
+		c.settled = c.pool.NodeCount
+	}
 	if c.readyAfter == 0 {
 		return
 	}
@@ -414,6 +435,12 @@ func (c *kubeCluster) scaling() bool {
 // scalingUp reports nodes joining a running cluster, which holds its Ready
 // condition False until they have.
 func (c *kubeCluster) scalingUp() bool { return c.scaling() && c.pool.NodeCount > c.settled }
+
+// blocked reports a scale-up waiting for GPU capacity.
+func (c *kubeCluster) blocked() bool { return c.noCapacity && c.scalingUp() }
+
+// capacityReason is the blockedReason a scale-up waiting for capacity reads.
+const capacityReason = "InsufficientCapacity"
 
 func (c *kubeCluster) endpoint() string {
 	h := fnv.New64a()
@@ -541,6 +568,9 @@ func (c *kubeCluster) status() *hyperbolic.KubernetesClusterStatus {
 		pool.AvailableNodes = hyperbolic.Ptr(available)
 		pool.SettledNodes = hyperbolic.Ptr(c.settled)
 	}
+	if c.blocked() {
+		pool.BlockedReason = hyperbolic.Ptr(capacityReason)
+	}
 	st := &hyperbolic.KubernetesClusterStatus{
 		ObservedGeneration: hyperbolic.Ptr(c.generation),
 		Phase:              hyperbolic.Ptr(c.phase),
@@ -612,6 +642,8 @@ func (c *kubeCluster) scaleState() nullable.Nullable[hyperbolic.KubernetesNodePo
 	switch {
 	case c.phase == ClusterPhasePending:
 		return nullable.NewNullNullable[hyperbolic.KubernetesNodePoolScaleState]()
+	case c.blocked():
+		err = state.FromNodePoolScaleBlocked(hyperbolic.NodePoolScaleBlocked{Kind: hyperbolic.NodePoolScaleBlockedKindBlocked, From: c.settled, To: to, Reason: capacityReason, Capacity: true})
 	case c.scalingUp():
 		err = state.FromNodePoolScalingUp(hyperbolic.NodePoolScalingUp{Kind: hyperbolic.NodePoolScalingUpKindScalingUp, From: c.settled, To: to, Available: c.settled, Joining: to - c.settled})
 	case c.scaling():
@@ -712,19 +744,6 @@ func (a *api) ListKubernetesControlPlaneClasses(w http.ResponseWriter, r *http.R
 	writeJSON(w, http.StatusOK, classes)
 }
 
-func (a *api) GetDefaultKubernetesControlPlaneClass(w http.ResponseWriter, r *http.Request) {
-	if !a.authorized(w, r) {
-		return
-	}
-	a.s.mu.Lock()
-	defer a.s.mu.Unlock()
-	if len(a.s.kube.classes) == 0 {
-		writeClusterNotFound(w)
-		return
-	}
-	writeJSON(w, http.StatusOK, a.s.kube.classes[0])
-}
-
 // ListKubernetesClusters lists the clusters not gone yet, terminating ones
 // included, oldest first. It does not move them along.
 func (a *api) ListKubernetesClusters(w http.ResponseWriter, r *http.Request) {
@@ -743,8 +762,9 @@ func (a *api) ListKubernetesClusters(w http.ResponseWriter, r *http.Request) {
 // CreateKubernetesCluster launches a cluster the way the API does: the
 // request is keyed by requestId before anything else is checked, so a replay
 // with the same body answers with the same cluster and one with another body
-// is a 409 CONFLICT. A new launch is checked against the control-plane
-// classes, the GPU offers and the balance, and answers Pending.
+// is a 409 CONFLICT. A new launch goes on the default (first) control-plane
+// class, is checked against it, the GPU offers and the balance, and answers
+// Pending.
 func (a *api) CreateKubernetesCluster(w http.ResponseWriter, r *http.Request) {
 	if !a.authorized(w, r) {
 		return
@@ -792,9 +812,9 @@ func (a *api) CreateKubernetesCluster(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	class, ok := k.classLocked(req.ControlPlaneClass)
+	class, ok := k.defaultClassLocked()
 	if !ok {
-		writeError(w, http.StatusBadRequest, "BAD_REQUEST", fmt.Sprintf("No control-plane class %q.", req.ControlPlaneClass))
+		writeError(w, http.StatusInternalServerError, "INTERNAL_SERVER_ERROR", "No default control-plane class.")
 		return
 	}
 	if msg := kubernetesVersionProblem(req.KubernetesVersion, class); msg != "" {
@@ -866,8 +886,6 @@ func validateCreate(w http.ResponseWriter, req *hyperbolic.CreateKubernetesClust
 		return false
 	}
 	switch {
-	case req.ControlPlaneClass == "":
-		return bad("controlPlaneClass is required")
 	case req.Pool.NodeCount < 1 || req.Pool.NodeCount > 64:
 		return bad("pool.nodeCount must be between 1 and 64")
 	case req.Pool.GPU.Class == "":
@@ -990,11 +1008,13 @@ func (a *api) RenameKubernetesCluster(w http.ResponseWriter, r *http.Request) {
 
 // ScaleKubernetesNodePool changes the node group's size, with the API's
 // checks in its order: the group must exist, be at nodeCount or
-// expectedNodeCount (else 409 CONFLICT, "The rental changed"), and belong to a cluster that
-// has been Running and is not terminating (else 400). A scale-up is refused
-// with 409 CONFLICT while an earlier one has not settled, and is priced
-// against the GPU offers and the balance. The change settles on the next
-// GetCluster read.
+// expectedNodeCount (else 409 CONFLICT, "The rental changed"), a cancel must
+// withdraw a scale-up waiting for capacity to a lower count (else 409
+// CONFLICT, so a retried cancel fails), and the cluster must have been
+// Running and not be terminating (else 400). A scale-up is refused with 409
+// CONFLICT while an earlier one has not settled, and is priced against the
+// GPU offers and the balance. The change settles on the next GetCluster read
+// unless it waits for capacity (see SetClusterCapacity).
 func (a *api) ScaleKubernetesNodePool(w http.ResponseWriter, r *http.Request) {
 	if !a.authorized(w, r) {
 		return
@@ -1020,6 +1040,12 @@ func (a *api) ScaleKubernetesNodePool(w http.ResponseWriter, r *http.Request) {
 	}
 	current := c.pool.NodeCount
 	if current != req.NodeCount && current != req.ExpectedNodeCount {
+		writeError(w, http.StatusConflict, hyperbolic.CodeConflict, "The rental changed. Try again.")
+		return
+	}
+	// Only a blocked, unchanged scale-up can be taken back.
+	withdrawable := c.blocked() && req.NodeCount < current
+	if req.Cancel != nil && *req.Cancel && !withdrawable {
 		writeError(w, http.StatusConflict, hyperbolic.CodeConflict, "The rental changed. Try again.")
 		return
 	}

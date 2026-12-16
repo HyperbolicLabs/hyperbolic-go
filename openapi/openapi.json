@@ -9607,11 +9607,6 @@
                     "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$",
                     "description": "The cluster's display name. The cluster's identifier (`metadata.name`) is assigned by the server."
                   },
-                  "controlPlaneClass": {
-                    "type": "string",
-                    "minLength": 1,
-                    "description": "A control-plane class name from `GET /v2/kubernetes/control-plane-classes`. `GET /v2/kubernetes/control-plane-classes/default` returns the recommended one."
-                  },
                   "pool": {
                     "type": "object",
                     "properties": {
@@ -9661,7 +9656,7 @@
                     "description": "The cluster's one GPU node group."
                   },
                   "kubernetesVersion": {
-                    "description": "A version whose minor the class lists in `spec.kubernetesVersions.supportedMinors`, such as `v1.35.12`. Anything else is a 400 before the cluster is created. Omit for the class default.",
+                    "description": "A version whose minor the cluster's control-plane class lists in `spec.kubernetesVersions.supportedMinors`, such as `v1.35.12`. Anything else is a 400 before the cluster is created. Omit for the class default.",
                     "type": "string"
                   },
                   "controlPlaneReplicas": {
@@ -9680,7 +9675,7 @@
                     ]
                   },
                   "addOns": {
-                    "description": "Add-on names from the class's `spec.addOns`. Omit to install the class's default add-ons; a non-empty list replaces them.",
+                    "description": "Add-on names from the cluster's control-plane class's `spec.addOns`. Omit to install the class's default add-ons; a non-empty list replaces them.",
                     "type": "array",
                     "items": {
                       "type": "string"
@@ -9701,7 +9696,6 @@
                 "required": [
                   "requestId",
                   "name",
-                  "controlPlaneClass",
                   "pool"
                 ]
               }
@@ -9854,89 +9848,11 @@
         }
       }
     },
-    "/v2/kubernetes/control-plane-classes/default": {
-      "get": {
-        "operationId": "kubernetes-getDefaultControlPlaneClass",
-        "summary": "Get the default control-plane class",
-        "description": "The control-plane class the dashboard launches clusters with. Use its name as `controlPlaneClass` unless you need another.",
-        "tags": [
-          "kubernetes"
-        ],
-        "security": [
-          {
-            "Authorization": []
-          }
-        ],
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/KubernetesControlPlaneClass"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid input data",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/error.BAD_REQUEST"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authorization not provided",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/error.UNAUTHORIZED"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Insufficient access",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/error.FORBIDDEN"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/error.NOT_FOUND"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal server error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/error.INTERNAL_SERVER_ERROR"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/v2/kubernetes/control-plane-classes": {
       "get": {
         "operationId": "kubernetes-listControlPlaneClasses",
         "summary": "List control-plane classes",
-        "description": "The control-plane classes a cluster can be created with, each with its Kubernetes versions and add-on catalog.",
+        "description": "The control-plane classes clusters run on, each with its Kubernetes versions and add-on catalog. A cluster's `controlPlaneClass` names one.",
         "tags": [
           "kubernetes"
         ],
@@ -10280,7 +10196,7 @@
       "post": {
         "operationId": "kubernetes-scalePool",
         "summary": "Scale a node group",
-        "description": "Change a running cluster's node-group size. Send the node count you read as `expectedNodeCount`; if the group changed since, the call fails with `409 CONFLICT` (\"The rental changed. Try again.\"): read the cluster again before retrying. Adding nodes is balance-checked and they bill as they join; removed nodes stop billing when the request succeeds. Only one increase can be in flight per group, and a second one is also a `409 CONFLICT`. To cancel an increase that cannot be filled (its nodes never join), scale the group back to its previous `nodeCount`; that is what the dashboard's cancel does.",
+        "description": "Change a running cluster's node-group size. Send the node count you read as `expectedNodeCount`; if the group changed since, the call fails with `409 CONFLICT` (\"The rental changed. Try again.\"): read the cluster again before retrying. Adding nodes is balance-checked and they bill as they join; removed nodes stop billing when the request succeeds. Only one increase can be in flight per group, and a second one is also a `409 CONFLICT`. Scaling works only once the cluster is running; before that, every call is a `400 BAD_REQUEST`. A retry of a scale request that already took effect is not a conflict: if the group is already at `nodeCount`, the call succeeds with `resized: false`. A retried cancel is the exception: once the increase is withdrawn nothing is waiting, so the retry is a `409 CONFLICT`; read the cluster to confirm the group is at the count you sent. To withdraw an increase that is waiting for capacity, send `cancel: true` with `expectedNodeCount` set to the requested count and `nodeCount` set to the count to return to, normally the count before the increase. A lower `nodeCount` also removes running nodes. A cancel when no increase is waiting, or with a `nodeCount` that is not below the requested count, is a `409 CONFLICT`.",
         "tags": [
           "kubernetes"
         ],
@@ -10321,7 +10237,11 @@
                     "type": "integer",
                     "minimum": -9007199254740991,
                     "maximum": 9007199254740991,
-                    "description": "The node group's `nodeCount` as you last read it. The call fails if it has changed since."
+                    "description": "The node group's `nodeCount` as you last read it. The call fails if it has changed since, unless the group is already at `nodeCount` (a retry of a scale request that took effect; a retried cancel still fails)."
+                  },
+                  "cancel": {
+                    "description": "Withdraw a scale-up that is still waiting for capacity, instead of making a new request. `nodeCount` is the count to return to; one below the count before the increase also removes running nodes.",
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -14940,7 +14860,7 @@
             "properties": {
               "name": {
                 "type": "string",
-                "description": "Pass as `controlPlaneClass` when creating a cluster."
+                "description": "The class name, as a cluster's `controlPlaneClass` reports it."
               }
             },
             "required": [

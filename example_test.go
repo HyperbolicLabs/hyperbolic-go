@@ -135,8 +135,10 @@ func ExampleRentalsService_ListActiveAll() {
 // Launch a Kubernetes cluster with one node of the cheapest 8-GPU offer and
 // wait until it is Ready. The create is keyed by a request id, so a create
 // whose outcome is unknown is repeated with the same id and body instead of
-// launching a second cluster. The Kubernetes operations are not published
-// yet (HyperbolicLabs/hyperbolic-monorepo#2208).
+// launching a second cluster. Every cluster launches on the API's default
+// control-plane class. The Kubernetes operations are not published yet
+// (HyperbolicLabs/hyperbolic-monorepo#2208 merged them; the API publishes them
+// when it deploys).
 func ExampleKubernetesService_CreateCluster() {
 	ctx := context.Background()
 	client, err := hyperbolic.NewClient(os.Getenv("HYPERBOLIC_API_KEY"))
@@ -144,10 +146,6 @@ func ExampleKubernetesService_CreateCluster() {
 		log.Fatal(err)
 	}
 
-	class, err := client.Kubernetes.DefaultControlPlaneClass(ctx)
-	if err != nil {
-		log.Fatal(err)
-	}
 	offers, err := client.Kubernetes.GPUOffers(ctx) // cheapest first
 	if err != nil {
 		log.Fatal(err)
@@ -159,9 +157,8 @@ func ExampleKubernetesService_CreateCluster() {
 	offer := offers[i]
 
 	params := hyperbolic.CreateKubernetesClusterParams{
-		RequestID:         uuid.New(), // once per cluster: keep it to retry the create
-		Name:              "train-run-42",
-		ControlPlaneClass: class.Metadata.Name,
+		RequestID: uuid.New(), // once per cluster: keep it to retry the create
+		Name:      "train-run-42",
 	}
 	params.Pool.Name = "workers"
 	params.Pool.NodeCount = 1

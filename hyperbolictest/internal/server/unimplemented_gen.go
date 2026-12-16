@@ -51,11 +51,6 @@ func (Unimplemented) CreateKubernetesCluster(w http.ResponseWriter, _ *http.Requ
 	http.Error(w, `{"code":"NOT_IMPLEMENTED","message":"hyperbolictest does not model Kubernetes.CreateCluster"}`, http.StatusNotImplemented)
 }
 
-// GetDefaultKubernetesControlPlaneClass answers GET /v2/kubernetes/control-plane-classes/default with 501.
-func (Unimplemented) GetDefaultKubernetesControlPlaneClass(w http.ResponseWriter, _ *http.Request) {
-	http.Error(w, `{"code":"NOT_IMPLEMENTED","message":"hyperbolictest does not model Kubernetes.DefaultControlPlaneClass"}`, http.StatusNotImplemented)
-}
-
 // DeleteKubernetesCluster answers POST /v2/kubernetes/clusters/delete with 501.
 func (Unimplemented) DeleteKubernetesCluster(w http.ResponseWriter, _ *http.Request) {
 	http.Error(w, `{"code":"NOT_IMPLEMENTED","message":"hyperbolictest does not model Kubernetes.DeleteCluster"}`, http.StatusNotImplemented)

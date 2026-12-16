@@ -121,16 +121,16 @@ The client groups the API's operations into services named after the specificati
 | `Balances` | `Get` |
 | `APIKeys` | `List` |
 | `Users` | `Me`, `UpdateMe`, `VerifyPhoneNumber`, `DeleteMe` |
-| `Kubernetes` | `ListClusters`, `GetCluster`, `CreateCluster`, `DeleteCluster`, `RenameCluster`, `ScaleNodePool`, `Kubeconfig`, `GPUOffers`, `ControlPlaneClasses`, `DefaultControlPlaneClass`. Not available yet: see below |
+| `Kubernetes` | `ListClusters`, `GetCluster`, `CreateCluster`, `DeleteCluster`, `RenameCluster`, `ScaleNodePool`, `Kubeconfig`, `GPUOffers`, `ControlPlaneClasses`. Not available yet: see below |
 
 Each method takes a `context.Context` and, when the operation has inputs, one `...Params` struct. Its doc comment names the HTTP call it makes. Deprecated operations are left out.
 
 ### Managed Kubernetes clusters
 
 > [!WARNING]
-> The `Kubernetes` service is generated from operations proposed in [hyperbolic-monorepo#2208](https://github.com/HyperbolicLabs/hyperbolic-monorepo/pull/2208) that the API does not publish yet. Its methods may change, or answer 404, until they are published.
+> The `Kubernetes` service is generated from the operations [hyperbolic-monorepo#2208](https://github.com/HyperbolicLabs/hyperbolic-monorepo/pull/2208) added, which the published API does not serve yet. Its methods answer 404 until the API deploys them.
 
-A cluster has one GPU node group. `CreateCluster` returns while the cluster is still `Pending`. Poll `GetCluster` until its `Ready` condition is `True`, then fetch its kubeconfig.
+A cluster has one GPU node group and runs on the API's default control-plane class: a create does not choose one, and `ControlPlaneClasses` lists the classes with their Kubernetes versions and add-ons. `CreateCluster` returns while the cluster is still `Pending`. Poll `GetCluster` until its `Ready` condition is `True`, then fetch its kubeconfig.
 
 ```go
 created, err := client.Kubernetes.CreateCluster(ctx, params) // params.RequestID = uuid.New()
@@ -151,7 +151,7 @@ for {
 }
 ```
 
-A cluster is identified by `Metadata.Name`, which the server assigns. The name you create it with is its display name. `CreateCluster` is keyed by `RequestID`, a UUID you generate once per cluster: repeating a create with the same `RequestID` and body returns that cluster rather than a second one, so the client retries it like a read. Reusing a `RequestID` with a different body fails with a 409 `CONFLICT`. `Kubeconfig` returns a null `Kubeconfig` until the control plane is up. `ExampleKubernetesService_CreateCluster` in the [package reference](https://pkg.go.dev/github.com/HyperbolicLabs/hyperbolic-go) is a complete program.
+A cluster is identified by `Metadata.Name`, which the server assigns. The name you create it with is its display name. `CreateCluster` is keyed by `RequestID`, a UUID you generate once per cluster: repeating a create with the same `RequestID` and body returns that cluster rather than a second one, so the client retries it like a read. Reusing a `RequestID` with a different body fails with a 409 `CONFLICT`. `Kubeconfig` returns a null `Kubeconfig` until the control plane is up. To withdraw a scale-up that is waiting for GPU capacity, call `ScaleNodePool` with `Cancel` set, `ExpectedNodeCount` set to the requested count and `NodeCount` to the count to return to. `ExampleKubernetesService_CreateCluster` in the [package reference](https://pkg.go.dev/github.com/HyperbolicLabs/hyperbolic-go) is a complete program.
 
 ### Configuration
 
@@ -244,7 +244,7 @@ srv.InjectFault(hyperbolictest.Fault{
 
 It also simulates status changes with `SetRentalStatus`, rentals ended by the platform with `TerminateExternally` and low balances with `SetBalance`. It starts with one saved SSH key, and `AddSSHKey` and `RentalSSHKeyIDs` set up and check the keys a rental gets. It counts requests, so a test can assert that a create was sent exactly once. Operations it does not model answer 501. `NewServer` takes a `testing.TB`, so Ginkgo suites pass `GinkgoTB()`.
 
-It models managed Kubernetes clusters as proposed, ahead of the API. A cluster moves along as `GetCluster` reads it: by default it is `Pending` when created, its control plane and kubeconfig come up on the first read and it is Ready on the second, and once deleted it reads as terminating once and is gone, a 404, on the next read. `SetClusterReadyAfter` and `SetClusterTeardownAfter` change those counts, zero meaning never on its own, and `SetClusterPhase` and `FinishClusterDeletion` move a cluster explicitly. Creates are idempotent on `RequestID` as on the API, and `SetKubernetesGPUOffers`, `SetKubernetesControlPlaneClasses` and `SetBalance` set what a create or scale-up is checked against. `Clusters` returns every cluster without moving it along.
+It models managed Kubernetes clusters as merged in hyperbolic-monorepo#2208, ahead of the published API. A cluster moves along as `GetCluster` reads it: by default it is `Pending` when created, its control plane and kubeconfig come up on the first read and it is Ready on the second, and once deleted it reads as terminating once and is gone, a 404, on the next read. `SetClusterReadyAfter` and `SetClusterTeardownAfter` change those counts, zero meaning never on its own, and `SetClusterPhase` and `FinishClusterDeletion` move a cluster explicitly. Creates are idempotent on `RequestID` as on the API, and `SetKubernetesGPUOffers`, `SetKubernetesControlPlaneClasses` and `SetBalance` set what a create or scale-up is checked against; every cluster launches on the first class. `SetClusterCapacity` holds a cluster's scale-ups waiting for capacity, so they read as blocked and can be withdrawn with `Cancel`. `Clusters` returns every cluster without moving it along.
 
 ## Documentation
 

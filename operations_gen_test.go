@@ -53,12 +53,6 @@ var generatedOperations = []generatedOperation{
 		},
 	},
 	{
-		name: "Kubernetes.DefaultControlPlaneClass", verb: "GET", path: "/v2/kubernetes/control-plane-classes/default", id: "GetDefaultKubernetesControlPlaneClass", idempotent: true,
-		call: func(ctx context.Context, c *hyperbolic.Client) (any, error) {
-			return c.Kubernetes.DefaultControlPlaneClass(ctx)
-		},
-	},
-	{
 		name: "Kubernetes.DeleteCluster", verb: "POST", path: "/v2/kubernetes/clusters/delete", id: "DeleteKubernetesCluster", idempotent: true,
 		call: func(ctx context.Context, c *hyperbolic.Client) (any, error) {
 			return c.Kubernetes.DeleteCluster(ctx, hyperbolic.DeleteKubernetesClusterParams{})

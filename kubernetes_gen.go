@@ -40,8 +40,8 @@ type KubernetesService struct {
 // ControlPlaneClasses calls GET /v2/kubernetes/control-plane-classes: list
 // control-plane classes.
 //
-// The control-plane classes a cluster can be created with, each with its
-// Kubernetes versions and add-on catalog.
+// The control-plane classes clusters run on, each with its Kubernetes versions
+// and add-on catalog. A cluster's `controlPlaneClass` names one.
 func (s *KubernetesService) ControlPlaneClasses(ctx context.Context) ([]KubernetesControlPlaneClass, error) {
 	c := call{method: http.MethodGet, path: "/v2/kubernetes/control-plane-classes", idempotent: true}
 	var out []KubernetesControlPlaneClass
@@ -63,21 +63,6 @@ func (s *KubernetesService) ControlPlaneClasses(ctx context.Context) ([]Kubernet
 func (s *KubernetesService) CreateCluster(ctx context.Context, params CreateKubernetesClusterParams) (*KubernetesCluster, error) {
 	c := call{method: http.MethodPost, path: "/v2/kubernetes/clusters", idempotent: true, body: params}
 	var out KubernetesCluster
-	if err := s.t.do(ctx, c, &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
-}
-
-// DefaultControlPlaneClass calls GET
-// /v2/kubernetes/control-plane-classes/default: get the default control-plane
-// class.
-//
-// The control-plane class the dashboard launches clusters with. Use its name as
-// `controlPlaneClass` unless you need another.
-func (s *KubernetesService) DefaultControlPlaneClass(ctx context.Context) (*KubernetesControlPlaneClass, error) {
-	c := call{method: http.MethodGet, path: "/v2/kubernetes/control-plane-classes/default", idempotent: true}
-	var out KubernetesControlPlaneClass
 	if err := s.t.do(ctx, c, &out); err != nil {
 		return nil, err
 	}
@@ -188,9 +173,19 @@ func (s *KubernetesService) RenameCluster(ctx context.Context, params RenameKube
 // CONFLICT` ("The rental changed. Try again."): read the cluster again before
 // retrying. Adding nodes is balance-checked and they bill as they join; removed
 // nodes stop billing when the request succeeds. Only one increase can be in
-// flight per group, and a second one is also a `409 CONFLICT`. To cancel an
-// increase that cannot be filled (its nodes never join), scale the group back
-// to its previous `nodeCount`; that is what the dashboard's cancel does.
+// flight per group, and a second one is also a `409 CONFLICT`. Scaling works
+// only once the cluster is running; before that, every call is a `400
+// BAD_REQUEST`. A retry of a scale request that already took effect is not a
+// conflict: if the group is already at `nodeCount`, the call succeeds with
+// `resized: false`. A retried cancel is the exception: once the increase is
+// withdrawn nothing is waiting, so the retry is a `409 CONFLICT`; read the
+// cluster to confirm the group is at the count you sent. To withdraw an
+// increase that is waiting for capacity, send `cancel: true` with
+// `expectedNodeCount` set to the requested count and `nodeCount` set to the
+// count to return to, normally the count before the increase. A lower
+// `nodeCount` also removes running nodes. A cancel when no increase is waiting,
+// or with a `nodeCount` that is not below the requested count, is a `409
+// CONFLICT`.
 func (s *KubernetesService) ScaleNodePool(ctx context.Context, params ScaleKubernetesNodePoolParams) (*ScaleKubernetesNodePoolResponse, error) {
 	c := call{method: http.MethodPost, path: "/v2/kubernetes/clusters/pools/scale", idempotent: true, body: params}
 	var out ScaleKubernetesNodePoolResponse
@@ -202,16 +197,13 @@ func (s *KubernetesService) ScaleNodePool(ctx context.Context, params ScaleKuber
 
 // CreateKubernetesClusterParams defines model for CreateKubernetesClusterParams.
 type CreateKubernetesClusterParams struct {
-	// AddOns Add-on names from the class's `spec.addOns`. Omit to install the class's default add-ons; a non-empty list replaces them.
+	// AddOns Add-on names from the cluster's control-plane class's `spec.addOns`. Omit to install the class's default add-ons; a non-empty list replaces them.
 	AddOns *[]string `json:"addOns,omitempty"`
-
-	// ControlPlaneClass A control-plane class name from `GET /v2/kubernetes/control-plane-classes`. `GET /v2/kubernetes/control-plane-classes/default` returns the recommended one.
-	ControlPlaneClass string `json:"controlPlaneClass"`
 
 	// ControlPlaneReplicas Control-plane replicas. Only 3 is supported.
 	ControlPlaneReplicas *CreateKubernetesClusterParamsControlPlaneReplicas `json:"controlPlaneReplicas,omitempty"`
 
-	// KubernetesVersion A version whose minor the class lists in `spec.kubernetesVersions.supportedMinors`, such as `v1.35.12`. Anything else is a 400 before the cluster is created. Omit for the class default.
+	// KubernetesVersion A version whose minor the cluster's control-plane class lists in `spec.kubernetesVersions.supportedMinors`, such as `v1.35.12`. Anything else is a 400 before the cluster is created. Omit for the class default.
 	KubernetesVersion *string `json:"kubernetesVersion,omitempty"`
 
 	// LocalDisk How each worker's local NVMe is set up: `none` leaves it untouched, `ephemeral` formats it as scratch space, `topolvm` installs a CSI driver and a default StorageClass that carves volumes from it.
@@ -592,7 +584,7 @@ type KubernetesClusterWithOwner struct {
 // KubernetesControlPlaneClass A control-plane configuration: its backend, machine size, Kubernetes versions and add-on catalog.
 type KubernetesControlPlaneClass struct {
 	Metadata struct {
-		// Name Pass as `controlPlaneClass` when creating a cluster.
+		// Name The class name, as a cluster's `controlPlaneClass` reports it.
 		Name string `json:"name"`
 	} `json:"metadata"`
 
@@ -1086,7 +1078,10 @@ type RenameKubernetesClusterParams struct {
 
 // ScaleKubernetesNodePoolParams defines model for ScaleKubernetesNodePoolParams.
 type ScaleKubernetesNodePoolParams struct {
-	// ExpectedNodeCount The node group's `nodeCount` as you last read it. The call fails if it has changed since.
+	// Cancel Withdraw a scale-up that is still waiting for capacity, instead of making a new request. `nodeCount` is the count to return to; one below the count before the increase also removes running nodes.
+	Cancel *bool `json:"cancel,omitempty"`
+
+	// ExpectedNodeCount The node group's `nodeCount` as you last read it. The call fails if it has changed since, unless the group is already at `nodeCount` (a retry of a scale request that took effect; a retried cancel still fails).
 	ExpectedNodeCount int `json:"expectedNodeCount"`
 
 	// Name The cluster's identifier, `metadata.name`.

@@ -60,9 +60,6 @@ type ServerInterface interface {
 	// ListKubernetesControlPlaneClasses List control-plane classes
 	// (GET /v2/kubernetes/control-plane-classes)
 	ListKubernetesControlPlaneClasses(w http.ResponseWriter, r *http.Request)
-	// GetDefaultKubernetesControlPlaneClass Get the default control-plane class
-	// (GET /v2/kubernetes/control-plane-classes/default)
-	GetDefaultKubernetesControlPlaneClass(w http.ResponseWriter, r *http.Request)
 	// ListKubernetesGPUOffers List cluster GPU offers
 	// (GET /v2/kubernetes/gpu-offers)
 	ListKubernetesGPUOffers(w http.ResponseWriter, r *http.Request)
@@ -348,20 +345,6 @@ func (siw *ServerInterfaceWrapper) ListKubernetesControlPlaneClasses(w http.Resp
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListKubernetesControlPlaneClasses(w, r)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// GetDefaultKubernetesControlPlaneClass operation middleware
-func (siw *ServerInterfaceWrapper) GetDefaultKubernetesControlPlaneClass(w http.ResponseWriter, r *http.Request) {
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.GetDefaultKubernetesControlPlaneClass(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1338,7 +1321,6 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/kubernetes/clusters/pools/scale", wrapper.ScaleKubernetesNodePool)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/kubernetes/clusters/rename", wrapper.RenameKubernetesCluster)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v2/kubernetes/control-plane-classes", wrapper.ListKubernetesControlPlaneClasses)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v2/kubernetes/control-plane-classes/default", wrapper.GetDefaultKubernetesControlPlaneClass)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v2/kubernetes/gpu-offers", wrapper.ListKubernetesGPUOffers)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v2/on-demand/active-rental-summary", wrapper.GetActiveRentalSummary)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/on-demand/convert-to-reserved", wrapper.ConvertRentalToReserved)

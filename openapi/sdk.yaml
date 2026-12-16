@@ -222,9 +222,6 @@ services:
       ControlPlaneClasses:
         operation: kubernetes-listControlPlaneClasses
         id: ListKubernetesControlPlaneClasses
-      DefaultControlPlaneClass:
-        operation: kubernetes-getDefaultControlPlaneClass
-        id: GetDefaultKubernetesControlPlaneClass
 
 enums:
   GPUFormFactor:

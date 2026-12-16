@@ -30,9 +30,8 @@ import (
 // h100Cluster is a create for one 8x H100 node, the cheapest H100 offer.
 func h100Cluster(name string) hyperbolic.CreateKubernetesClusterParams {
 	p := hyperbolic.CreateKubernetesClusterParams{
-		RequestID:         uuid.New(),
-		Name:              name,
-		ControlPlaneClass: "aws-dedicated",
+		RequestID: uuid.New(),
+		Name:      name,
 	}
 	p.Pool.Name = "workers"
 	p.Pool.NodeCount = 1
@@ -104,9 +103,8 @@ func TestKubernetesCatalog(t *testing.T) {
 	if err != nil || len(classes) != 2 {
 		t.Fatalf("classes = %d, err %v", len(classes), err)
 	}
-	def, err := c.Kubernetes.DefaultControlPlaneClass(ctx)
-	if err != nil || def.Metadata.Name != "aws-dedicated" {
-		t.Fatalf("default class = %+v, err %v", def, err)
+	if classes[0].Metadata.Name != "aws-dedicated" {
+		t.Fatalf("first (default) class = %q, want aws-dedicated", classes[0].Metadata.Name)
 	}
 
 	cheap := DefaultKubernetesGPUOffers()[2]
@@ -115,13 +113,23 @@ func TestKubernetesCatalog(t *testing.T) {
 	if offers, err = c.Kubernetes.GPUOffers(ctx); err != nil || len(offers) != 2 || offers[0].GPUClass != cheap.GPUClass {
 		t.Fatalf("after SetKubernetesGPUOffers: %+v, err %v", offers, err)
 	}
+	// A cluster launches on the first class; callers do not choose one.
+	s.SetKubernetesGPUOffers(DefaultKubernetesGPUOffers()...)
 	s.SetKubernetesControlPlaneClasses(DefaultKubernetesControlPlaneClasses()[1])
-	if def, err = c.Kubernetes.DefaultControlPlaneClass(ctx); err != nil || def.Metadata.Name != "kamaji-hosted" {
-		t.Fatalf("default class after SetKubernetesControlPlaneClasses = %+v, err %v", def, err)
+	created, err := c.Kubernetes.CreateCluster(ctx, h100Cluster("hosted"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if created.Spec.ControlPlane.ClassRef != "kamaji-hosted" {
+		t.Fatalf("create after SetKubernetesControlPlaneClasses: class %q, want kamaji-hosted", created.Spec.ControlPlane.ClassRef)
+	}
+	if list, err := c.Kubernetes.ListClusters(ctx); err != nil || list[0].ControlPlaneClass != "kamaji-hosted" {
+		t.Fatalf("listed class = %+v, err %v; want kamaji-hosted", list, err)
 	}
 	s.SetKubernetesControlPlaneClasses()
-	if _, err = c.Kubernetes.DefaultControlPlaneClass(ctx); !hyperbolic.IsNotFound(err) {
-		t.Fatalf("default class with no classes: err = %v, want not found", err)
+	body := map[string]any{"requestId": uuid.NewString(), "name": "nowhere", "pool": map[string]any{"name": "w", "nodeCount": 1, "gpu": map[string]any{"class": "h100-sxm-legacy-ib", "count": 8}}}
+	if status, _, _ := raw(t, s, http.MethodPost, PathKubernetesClusters, DefaultAPIKey, body); status != http.StatusInternalServerError {
+		t.Fatalf("create with no classes: %d, want 500", status)
 	}
 
 	if status, body, _ := raw(t, s, http.MethodGet, PathKubernetesClusters, "", nil); status != http.StatusUnauthorized || body["code"] != "UNAUTHORIZED" {
@@ -321,12 +329,6 @@ func TestKubernetesCreateValidates(t *testing.T) {
 		{"too many nodes", func(p *hyperbolic.CreateKubernetesClusterParams) { p.Pool.NodeCount = 65 }, "BAD_REQUEST"},
 		{"too many GPUs", func(p *hyperbolic.CreateKubernetesClusterParams) { p.Pool.GPU.Count = 9 }, "BAD_REQUEST"},
 		{"partial node", func(p *hyperbolic.CreateKubernetesClusterParams) { p.Pool.GPU.Count = 4 }, "BAD_REQUEST"},
-		{"unknown class", func(p *hyperbolic.CreateKubernetesClusterParams) { p.ControlPlaneClass = "nope" }, "BAD_REQUEST"},
-		// kamaji-hosted lists supportedMinors ["1.35"].
-		{"unsupported minor", func(p *hyperbolic.CreateKubernetesClusterParams) {
-			p.ControlPlaneClass = "kamaji-hosted"
-			p.KubernetesVersion = hyperbolic.Ptr("v1.34.2")
-		}, "BAD_REQUEST"},
 		{"not a version", func(p *hyperbolic.CreateKubernetesClusterParams) { p.KubernetesVersion = hyperbolic.Ptr("latest") }, "BAD_REQUEST"},
 		{"unknown GPU class", func(p *hyperbolic.CreateKubernetesClusterParams) { p.Pool.GPU.Class = "a100" }, "BAD_REQUEST"},
 		{"no offer in region", func(p *hyperbolic.CreateKubernetesClusterParams) { p.Pool.Region = hyperbolic.Ptr("eu-west-1") }, "BAD_REQUEST"},
@@ -348,7 +350,7 @@ func TestKubernetesCreateValidates(t *testing.T) {
 			}
 		})
 	}
-	body := map[string]any{"name": "train", "controlPlaneClass": "aws-dedicated", "pool": map[string]any{"name": "w", "nodeCount": 1, "gpu": map[string]any{"class": "h100-sxm-legacy-ib", "count": 8}}}
+	body := map[string]any{"name": "train", "pool": map[string]any{"name": "w", "nodeCount": 1, "gpu": map[string]any{"class": "h100-sxm-legacy-ib", "count": 8}}}
 	if status, _, _ := raw(t, s, http.MethodPost, PathKubernetesClusters, DefaultAPIKey, body); status != http.StatusBadRequest {
 		t.Errorf("create without requestId: %d, want 400", status)
 	}
@@ -439,6 +441,75 @@ func TestKubernetesScaleChecks(t *testing.T) {
 	}
 }
 
+// TestKubernetesScaleCancel withdraws a scale-up waiting for capacity, as the
+// API's cancel flag does: only a blocked increase can be withdrawn, and a
+// retried cancel is a 409 CONFLICT.
+func TestKubernetesScaleCancel(t *testing.T) {
+	s := NewServer(t)
+	c := s.Client(t)
+	ctx := context.Background()
+
+	created, err := c.Kubernetes.CreateCluster(ctx, h100Cluster("train"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	name, pool := created.Metadata.Name, (*created.Spec.Pools)[0].Name
+	s.SetClusterPhase(name, ClusterPhaseRunning)
+	scale := func(nodes, expected int, cancel bool) (*hyperbolic.ScaleKubernetesNodePoolResponse, error) {
+		p := hyperbolic.ScaleKubernetesNodePoolParams{Name: name, PoolName: pool, NodeCount: nodes, ExpectedNodeCount: expected}
+		if cancel {
+			p.Cancel = hyperbolic.Ptr(true)
+		}
+		return c.Kubernetes.ScaleNodePool(ctx, p)
+	}
+	conflict := func(what string, err error) {
+		t.Helper()
+		if hyperbolic.StatusCode(err) != http.StatusConflict || !hyperbolic.HasCode(err, hyperbolic.CodeConflict) {
+			t.Fatalf("%s: err = %v, want 409 CONFLICT", what, err)
+		}
+	}
+
+	_, err = scale(1, 1, true)
+	conflict("cancel with nothing waiting", err)
+	if !s.SetClusterCapacity(name, false) || s.SetClusterCapacity("nope", false) {
+		t.Fatal("SetClusterCapacity reported the wrong clusters")
+	}
+	if _, err = scale(3, 1, false); err != nil {
+		t.Fatal(err)
+	}
+	got := getCluster(ctx, t, c, name)
+	pools := *got.Status.Pools
+	if pools[0].BlockedReason == nil || *pools[0].SettledNodes != 1 {
+		t.Fatalf("a scale-up without capacity settled: %+v", pools[0])
+	}
+	list, err := c.Kubernetes.ListClusters(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state, err := list[0].Pools[0].Scale.MustGet().AsNodePoolScaleBlocked(); err != nil || !state.Capacity || state.From != 1 || state.To != 3 {
+		t.Fatalf("scale state = %+v, err %v; want blocked 1 -> 3 on capacity", state, err)
+	}
+	_, err = scale(3, 3, true)
+	conflict("cancel to the requested count", err)
+	if got, err := scale(1, 3, true); err != nil || !got.Resized {
+		t.Fatalf("cancel = %+v, err %v", got, err)
+	}
+	_, err = scale(1, 3, true)
+	conflict("retried cancel", err)
+	if got = getCluster(ctx, t, c, name); (*got.Spec.Pools)[0].NodeCount != 1 || (*got.Status.Pools)[0].BlockedReason != nil {
+		t.Fatalf("after the cancel: spec %+v, status %+v", (*got.Spec.Pools)[0], (*got.Status.Pools)[0])
+	}
+
+	// Capacity returning lets a waiting increase settle.
+	if _, err = scale(2, 1, false); err != nil {
+		t.Fatal(err)
+	}
+	s.SetClusterCapacity(name, true)
+	if got = getCluster(ctx, t, c, name); *(*got.Status.Pools)[0].SettledNodes != 2 {
+		t.Fatalf("with capacity back, settled = %d, want 2", *(*got.Status.Pools)[0].SettledNodes)
+	}
+}
+
 func TestKubernetesLifecycleKnobs(t *testing.T) {
 	s := NewServer(t)
 	c := s.Client(t)
@@ -503,8 +574,15 @@ func TestKubernetesHostedControlPlane(t *testing.T) {
 	c := s.Client(t)
 	ctx := context.Background()
 
+	// Every cluster launches on the first class.
+	s.SetKubernetesControlPlaneClasses(DefaultKubernetesControlPlaneClasses()[1], DefaultKubernetesControlPlaneClasses()[0])
+	// kamaji-hosted lists supportedMinors ["1.35"].
 	p := h100Cluster("hosted")
-	p.ControlPlaneClass = "kamaji-hosted"
+	p.KubernetesVersion = hyperbolic.Ptr("v1.34.2")
+	if _, err := c.Kubernetes.CreateCluster(ctx, p); hyperbolic.StatusCode(err) != http.StatusBadRequest {
+		t.Fatalf("create with a minor the class does not support: err = %v, want 400", err)
+	}
+	p.KubernetesVersion = nil
 	created, err := c.Kubernetes.CreateCluster(ctx, p)
 	if err != nil {
 		t.Fatal(err)
