@@ -89,6 +89,7 @@
       "region": "sample",
       "rentalId": "sample",
       "rentalType": "bare-metal",
+      "scaling": null,
       "spotInterruptAt": null,
       "spotNoticeSeconds": null,
       "sshEndpoints": [
@@ -105,6 +106,7 @@
       "supportsCustomPorts": true,
       "supportsMultipleSshKeys": true,
       "supportsPortForwarding": true,
+      "supportsScaling": true,
       "supportsSshKeyUpdates": true,
       "terminatedAt": null,
       "terminationReason": null,

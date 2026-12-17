@@ -88,6 +88,7 @@
     "region": "sample",
     "rentalId": "sample",
     "rentalType": "virtual-machine",
+    "scaling": null,
     "spotInterruptAt": null,
     "spotNoticeSeconds": null,
     "sshEndpoints": [
@@ -104,6 +105,7 @@
     "supportsCustomPorts": true,
     "supportsMultipleSshKeys": true,
     "supportsPortForwarding": true,
+    "supportsScaling": true,
     "supportsSshKeyUpdates": true,
     "terminatedAt": null,
     "terminationReason": null,

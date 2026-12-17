@@ -1,0 +1,69 @@
+{
+  "metadata": {
+    "annotations": {},
+    "creationTimestamp": "2026-10-21T07:00:00Z",
+    "deletionTimestamp": "2026-10-21T07:00:00Z",
+    "generation": 7,
+    "name": "sample"
+  },
+  "spec": {
+    "addOns": [
+      "sample"
+    ],
+    "cni": {
+      "name": "sample"
+    },
+    "controlPlane": {
+      "replicas": 7
+    },
+    "kubernetesVersion": "sample",
+    "networking": {
+      "podCIDR": "sample",
+      "serviceCIDR": "sample"
+    },
+    "pools": [
+      {
+        "gpu": {
+          "count": 7,
+          "type": "sample"
+        },
+        "name": "sample",
+        "nodeCount": 7,
+        "region": "sample"
+      }
+    ],
+    "storage": {
+      "localDisk": "sample"
+    }
+  },
+  "status": {
+    "certificateAuthorityData": "sample",
+    "conditions": [
+      {
+        "lastTransitionTime": "2026-10-21T07:00:00Z",
+        "message": "sample",
+        "observedGeneration": 7,
+        "status": "sample",
+        "type": "sample"
+      }
+    ],
+    "controlPlaneEndpoint": "sample",
+    "kubernetesVersion": "sample",
+    "observedGeneration": 7,
+    "phase": "sample",
+    "pools": [
+      {
+        "availableNodes": 7,
+        "blockedReason": "sample",
+        "currentNodes": 7,
+        "desiredNodes": 7,
+        "name": "sample",
+        "readyNodes": 7,
+        "region": "sample",
+        "settledNodes": 7
+      }
+    ],
+    "readyControlPlane": "sample",
+    "readyWorkers": "sample"
+  }
+}

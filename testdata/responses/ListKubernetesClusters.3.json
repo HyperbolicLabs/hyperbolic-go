@@ -1,0 +1,38 @@
+[
+  {
+    "controlPlaneNodes": {
+      "desired": 7,
+      "ready": 7
+    },
+    "controlPlaneReplicas": 7,
+    "desiredGpuCount": 7,
+    "desiredWorkerNodes": 7,
+    "displayName": "sample",
+    "endpoint": "sample",
+    "kubernetesVersion": "sample",
+    "name": "sample",
+    "operational": true,
+    "phase": "sample",
+    "pools": [
+      {
+        "gpuCount": 7,
+        "gpuType": "sample",
+        "name": "sample",
+        "nodeCount": 7,
+        "readyNodes": 7,
+        "region": "sample",
+        "scale": {
+          "kind": "settled",
+          "nodes": 7
+        }
+      }
+    ],
+    "ready": true,
+    "scaling": true,
+    "terminating": true,
+    "workers": {
+      "desired": 7,
+      "ready": 7
+    }
+  }
+]

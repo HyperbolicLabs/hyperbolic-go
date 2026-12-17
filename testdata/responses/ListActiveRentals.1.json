@@ -106,6 +106,23 @@
       "region": "sample",
       "rentalId": "sample",
       "rentalType": "virtual-machine",
+      "scaling": {
+        "blockedReason": "noCapacity",
+        "cancellable": true,
+        "failedNode": "sample",
+        "ready": 7.5,
+        "refused": {
+          "at": "2026-10-21T07:00:00Z",
+          "reason": "noCapacity",
+          "to": 7.5
+        },
+        "removing": [
+          "sample"
+        ],
+        "settled": 7.5,
+        "state": "pending",
+        "to": 7.5
+      },
       "spotInterruptAt": "2026-10-21T07:00:00Z",
       "spotNoticeSeconds": 7,
       "sshEndpoints": [
@@ -122,6 +139,7 @@
       "supportsCustomPorts": true,
       "supportsMultipleSshKeys": true,
       "supportsPortForwarding": true,
+      "supportsScaling": true,
       "supportsSshKeyUpdates": true,
       "terminatedAt": "2026-10-21T07:00:00Z",
       "terminationReason": "sample",

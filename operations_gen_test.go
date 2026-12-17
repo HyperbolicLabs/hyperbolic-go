@@ -41,6 +41,60 @@ var generatedOperations = []generatedOperation{
 		},
 	},
 	{
+		name: "Kubernetes.CreateCluster", verb: "POST", path: "/v2/kubernetes/clusters", id: "CreateKubernetesCluster", idempotent: true,
+		call: func(ctx context.Context, c *hyperbolic.Client) (any, error) {
+			return c.Kubernetes.CreateCluster(ctx, hyperbolic.CreateKubernetesClusterParams{})
+		},
+	},
+	{
+		name: "Kubernetes.DeleteCluster", verb: "POST", path: "/v2/kubernetes/clusters/delete", id: "DeleteKubernetesCluster", idempotent: true,
+		call: func(ctx context.Context, c *hyperbolic.Client) (any, error) {
+			return c.Kubernetes.DeleteCluster(ctx, hyperbolic.DeleteKubernetesClusterParams{})
+		},
+	},
+	{
+		name: "Kubernetes.GPUOffers", verb: "GET", path: "/v2/kubernetes/gpu-offers", id: "ListKubernetesGPUOffers", idempotent: true,
+		call: func(ctx context.Context, c *hyperbolic.Client) (any, error) {
+			return c.Kubernetes.GPUOffers(ctx)
+		},
+	},
+	{
+		name: "Kubernetes.GetCluster", verb: "GET", path: "/v2/kubernetes/clusters/cluster", id: "GetKubernetesCluster", idempotent: true,
+		call: func(ctx context.Context, c *hyperbolic.Client) (any, error) {
+			return c.Kubernetes.GetCluster(ctx, hyperbolic.GetKubernetesClusterParams{})
+		},
+	},
+	{
+		name: "Kubernetes.Kubeconfig", verb: "GET", path: "/v2/kubernetes/clusters/kubeconfig", id: "GetKubernetesKubeconfig", idempotent: true,
+		call: func(ctx context.Context, c *hyperbolic.Client) (any, error) {
+			return c.Kubernetes.Kubeconfig(ctx, hyperbolic.GetKubernetesKubeconfigParams{})
+		},
+	},
+	{
+		name: "Kubernetes.ListClusters", verb: "GET", path: "/v2/kubernetes/clusters", id: "ListKubernetesClusters", idempotent: true,
+		call: func(ctx context.Context, c *hyperbolic.Client) (any, error) {
+			return c.Kubernetes.ListClusters(ctx)
+		},
+	},
+	{
+		name: "Kubernetes.Options", verb: "GET", path: "/v2/kubernetes/options", id: "GetKubernetesClusterOptions", idempotent: true,
+		call: func(ctx context.Context, c *hyperbolic.Client) (any, error) {
+			return c.Kubernetes.Options(ctx)
+		},
+	},
+	{
+		name: "Kubernetes.RenameCluster", verb: "POST", path: "/v2/kubernetes/clusters/rename", id: "RenameKubernetesCluster", idempotent: true,
+		call: func(ctx context.Context, c *hyperbolic.Client) (any, error) {
+			return c.Kubernetes.RenameCluster(ctx, hyperbolic.RenameKubernetesClusterParams{})
+		},
+	},
+	{
+		name: "Kubernetes.ScaleNodePool", verb: "POST", path: "/v2/kubernetes/clusters/pools/scale", id: "ScaleKubernetesNodePool", idempotent: true,
+		call: func(ctx context.Context, c *hyperbolic.Client) (any, error) {
+			return c.Kubernetes.ScaleNodePool(ctx, hyperbolic.ScaleKubernetesNodePoolParams{})
+		},
+	},
+	{
 		name: "Rentals.ActiveSummary", verb: "GET", path: "/v2/on-demand/active-rental-summary", id: "GetActiveRentalSummary", idempotent: true,
 		call: func(ctx context.Context, c *hyperbolic.Client) (any, error) {
 			return c.Rentals.ActiveSummary(ctx)
@@ -110,6 +164,12 @@ var generatedOperations = []generatedOperation{
 		name: "Rentals.ListHistory", verb: "GET", path: "/v2/on-demand/rentals/history", id: "ListRentalHistory", idempotent: true,
 		call: func(ctx context.Context, c *hyperbolic.Client) (any, error) {
 			return c.Rentals.ListHistory(ctx, hyperbolic.ListRentalHistoryParams{})
+		},
+	},
+	{
+		name: "Rentals.MaxReservationTerm", verb: "GET", path: "/v2/on-demand/rental-reservation-max-term-period", id: "GetRentalReservationMaxTermPeriod", idempotent: true,
+		call: func(ctx context.Context, c *hyperbolic.Client) (any, error) {
+			return c.Rentals.MaxReservationTerm(ctx, hyperbolic.GetRentalReservationMaxTermPeriodParams{})
 		},
 	},
 	{

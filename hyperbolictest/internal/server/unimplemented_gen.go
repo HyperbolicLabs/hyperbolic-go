@@ -41,6 +41,51 @@ func (Unimplemented) GetBalance(w http.ResponseWriter, _ *http.Request) {
 	http.Error(w, `{"code":"NOT_IMPLEMENTED","message":"hyperbolictest does not model Balances.Get"}`, http.StatusNotImplemented)
 }
 
+// CreateKubernetesCluster answers POST /v2/kubernetes/clusters with 501.
+func (Unimplemented) CreateKubernetesCluster(w http.ResponseWriter, _ *http.Request) {
+	http.Error(w, `{"code":"NOT_IMPLEMENTED","message":"hyperbolictest does not model Kubernetes.CreateCluster"}`, http.StatusNotImplemented)
+}
+
+// DeleteKubernetesCluster answers POST /v2/kubernetes/clusters/delete with 501.
+func (Unimplemented) DeleteKubernetesCluster(w http.ResponseWriter, _ *http.Request) {
+	http.Error(w, `{"code":"NOT_IMPLEMENTED","message":"hyperbolictest does not model Kubernetes.DeleteCluster"}`, http.StatusNotImplemented)
+}
+
+// ListKubernetesGPUOffers answers GET /v2/kubernetes/gpu-offers with 501.
+func (Unimplemented) ListKubernetesGPUOffers(w http.ResponseWriter, _ *http.Request) {
+	http.Error(w, `{"code":"NOT_IMPLEMENTED","message":"hyperbolictest does not model Kubernetes.GPUOffers"}`, http.StatusNotImplemented)
+}
+
+// GetKubernetesCluster answers GET /v2/kubernetes/clusters/cluster with 501.
+func (Unimplemented) GetKubernetesCluster(w http.ResponseWriter, _ *http.Request, _ hyperbolic.GetKubernetesClusterParams) {
+	http.Error(w, `{"code":"NOT_IMPLEMENTED","message":"hyperbolictest does not model Kubernetes.GetCluster"}`, http.StatusNotImplemented)
+}
+
+// GetKubernetesKubeconfig answers GET /v2/kubernetes/clusters/kubeconfig with 501.
+func (Unimplemented) GetKubernetesKubeconfig(w http.ResponseWriter, _ *http.Request, _ hyperbolic.GetKubernetesKubeconfigParams) {
+	http.Error(w, `{"code":"NOT_IMPLEMENTED","message":"hyperbolictest does not model Kubernetes.Kubeconfig"}`, http.StatusNotImplemented)
+}
+
+// ListKubernetesClusters answers GET /v2/kubernetes/clusters with 501.
+func (Unimplemented) ListKubernetesClusters(w http.ResponseWriter, _ *http.Request) {
+	http.Error(w, `{"code":"NOT_IMPLEMENTED","message":"hyperbolictest does not model Kubernetes.ListClusters"}`, http.StatusNotImplemented)
+}
+
+// GetKubernetesClusterOptions answers GET /v2/kubernetes/options with 501.
+func (Unimplemented) GetKubernetesClusterOptions(w http.ResponseWriter, _ *http.Request) {
+	http.Error(w, `{"code":"NOT_IMPLEMENTED","message":"hyperbolictest does not model Kubernetes.Options"}`, http.StatusNotImplemented)
+}
+
+// RenameKubernetesCluster answers POST /v2/kubernetes/clusters/rename with 501.
+func (Unimplemented) RenameKubernetesCluster(w http.ResponseWriter, _ *http.Request) {
+	http.Error(w, `{"code":"NOT_IMPLEMENTED","message":"hyperbolictest does not model Kubernetes.RenameCluster"}`, http.StatusNotImplemented)
+}
+
+// ScaleKubernetesNodePool answers POST /v2/kubernetes/clusters/pools/scale with 501.
+func (Unimplemented) ScaleKubernetesNodePool(w http.ResponseWriter, _ *http.Request) {
+	http.Error(w, `{"code":"NOT_IMPLEMENTED","message":"hyperbolictest does not model Kubernetes.ScaleNodePool"}`, http.StatusNotImplemented)
+}
+
 // GetActiveRentalSummary answers GET /v2/on-demand/active-rental-summary with 501.
 func (Unimplemented) GetActiveRentalSummary(w http.ResponseWriter, _ *http.Request) {
 	http.Error(w, `{"code":"NOT_IMPLEMENTED","message":"hyperbolictest does not model Rentals.ActiveSummary"}`, http.StatusNotImplemented)
@@ -99,6 +144,11 @@ func (Unimplemented) ListActiveRentals(w http.ResponseWriter, _ *http.Request, _
 // ListRentalHistory answers GET /v2/on-demand/rentals/history with 501.
 func (Unimplemented) ListRentalHistory(w http.ResponseWriter, _ *http.Request, _ hyperbolic.ListRentalHistoryParams) {
 	http.Error(w, `{"code":"NOT_IMPLEMENTED","message":"hyperbolictest does not model Rentals.ListHistory"}`, http.StatusNotImplemented)
+}
+
+// GetRentalReservationMaxTermPeriod answers GET /v2/on-demand/rental-reservation-max-term-period with 501.
+func (Unimplemented) GetRentalReservationMaxTermPeriod(w http.ResponseWriter, _ *http.Request, _ hyperbolic.GetRentalReservationMaxTermPeriodParams) {
+	http.Error(w, `{"code":"NOT_IMPLEMENTED","message":"hyperbolictest does not model Rentals.MaxReservationTerm"}`, http.StatusNotImplemented)
 }
 
 // ListRentalOptions answers GET /v2/on-demand/rental-options with 501.
