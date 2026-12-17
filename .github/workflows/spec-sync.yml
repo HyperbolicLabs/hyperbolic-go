@@ -4,6 +4,10 @@ name: Spec sync
 # the SDK, runs the checks, and opens (or updates) a pull request saying what
 # changed for API clients and whether the checks passed.
 #
+# The branch is pushed only when its content changed, and each change is
+# posted as a comment so the reviewers hear about it. A failed generation or
+# test also fails the run.
+#
 # Pull requests opened with the workflow's own token do not start other
 # workflows, so this one runs the checks itself and reports them in the PR.
 # The repository must allow GitHub Actions to create pull requests
@@ -53,6 +57,8 @@ jobs:
           echo "diff=$?" >> "$GITHUB_OUTPUT"
           go test -count=1 ./... > test.log 2>&1
           echo "test=$?" >> "$GITHUB_OUTPUT"
+          # Module downloads are noise in the reports.
+          sed -i '/^go: downloading /d' generate.log spec-diff.log test.log
 
       - name: Open or update the pull request
         if: steps.sync.outputs.changed == 'true'
@@ -94,9 +100,32 @@ jobs:
           git switch -C "$branch"
           git add -A -- . ':!body.md'
           git commit -m "chore(spec): sync the published OpenAPI spec"
+
+          # Only a change in content is pushed, and only a change in the spec
+          # is announced. A new commit of the same tree every day would hide
+          # the day something changed.
+          spec_changed=true
+          if git fetch --quiet origin "$branch" 2>/dev/null; then
+            if git diff --quiet FETCH_HEAD HEAD; then
+              echo "bot/spec-sync already has this content."
+              gh pr edit "$branch" --body-file body.md || true
+              exit 0
+            fi
+            git diff --quiet FETCH_HEAD HEAD -- openapi/openapi.json && spec_changed=false
+          fi
           git push --force origin "$branch"
           if gh pr view "$branch" --json state --jq .state 2>/dev/null | grep -q OPEN; then
             gh pr edit "$branch" --body-file body.md
+            # Editing the description notifies nobody. A comment does.
+            if [ "$spec_changed" = true ]; then
+              gh pr comment "$branch" --body-file body.md
+            fi
           else
             gh pr create --base main --head "$branch" --title "chore(spec): sync the published OpenAPI spec" --body-file body.md
           fi
+
+      - name: Fail when the SDK could not be regenerated or tested
+        if: steps.sync.outputs.changed == 'true' && (steps.sync.outputs.generate != '0' || steps.checks.outputs.test != '0')
+        run: |
+          echo "::error::The published spec changed and the SDK could not be regenerated or tested. See the bot/spec-sync pull request."
+          exit 1
