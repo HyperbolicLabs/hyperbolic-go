@@ -256,6 +256,11 @@ actions:
   - target: "$.paths['/v2/on-demand/rental-options'].get.responses['200'].content['application/json'].schema.items.oneOf[1].properties.region"
     update:
       type: string
+  - target: "$.paths['/v2/on-demand/rental-reservation-max-term-period'].get.parameters[1].schema.anyOf"
+    remove: true
+  - target: "$.paths['/v2/on-demand/rental-reservation-max-term-period'].get.parameters[1].schema"
+    update:
+      type: string
   - target: "$.components.schemas.CreatedStorageVolume.properties.region.anyOf"
     remove: true
   - target: "$.components.schemas.CreatedStorageVolume.properties.region"
@@ -286,6 +291,8 @@ actions:
   - target: "$.paths['/v2/on-demand/rental-options'].get.responses['200'].content['application/json'].schema.items.oneOf[0].properties.gpuType.enum"
     remove: true
   - target: "$.paths['/v2/on-demand/rental-options'].get.responses['200'].content['application/json'].schema.items.oneOf[1].properties.gpuType.enum"
+    remove: true
+  - target: "$.paths['/v2/on-demand/rental-reservation-max-term-period'].get.parameters[2].schema.enum"
     remove: true
   - target: "$.paths['/v2/on-demand/rentals/active'].get.parameters[2].schema.enum"
     remove: true

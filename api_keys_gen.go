@@ -45,15 +45,50 @@ func (s *APIKeysService) List(ctx context.Context) ([]APIKey, error) {
 // APIKey An issued API key. The secret itself is only ever returned at creation.
 type APIKey struct {
 	// CreatedAt Example: 2025-01-31T12:00:00.000Z
-	CreatedAt time.Time                 `json:"createdAt"`
-	Last4     string                    `json:"last4"`
-	OrgID     nullable.Nullable[string] `json:"orgId"`
+	CreatedAt time.Time                    `json:"createdAt"`
+	ExpiresAt nullable.Nullable[time.Time] `json:"expiresAt"`
+	Last4     string                       `json:"last4"`
+	Name      nullable.Nullable[string]    `json:"name"`
+	OrgID     nullable.Nullable[string]    `json:"orgId"`
 
 	// OrganizationMember The organization member an API key belongs to.
 	OrganizationMember *OrganizationMember          `json:"organizationMember,omitempty"`
 	PublicID           string                       `json:"publicId"`
 	RevokedAt          nullable.Nullable[time.Time] `json:"revokedAt"`
-	UserID             string                       `json:"userId"`
+
+	// Scopes What the key may do. Null for a key issued before scopes existed, which holds inference:use, compute:read, compute:write, billing:read.
+	Scopes nullable.Nullable[[]APIKeyScopes] `json:"scopes"`
+	UserID string                            `json:"userId"`
+}
+
+// APIKeyScopes defines model for APIKey.Scopes.
+type APIKeyScopes string
+
+// Defines values for APIKeyScopes.
+const (
+	APIKeyScopesBillingRead  APIKeyScopes = "billing:read"
+	APIKeyScopesBillingWrite APIKeyScopes = "billing:write"
+	APIKeyScopesComputeRead  APIKeyScopes = "compute:read"
+	APIKeyScopesComputeWrite APIKeyScopes = "compute:write"
+	APIKeyScopesInferenceUse APIKeyScopes = "inference:use"
+)
+
+// Valid indicates whether the value is a known member of the APIKeyScopes enum.
+func (e APIKeyScopes) Valid() bool {
+	switch e {
+	case APIKeyScopesBillingRead:
+		return true
+	case APIKeyScopesBillingWrite:
+		return true
+	case APIKeyScopesComputeRead:
+		return true
+	case APIKeyScopesComputeWrite:
+		return true
+	case APIKeyScopesInferenceUse:
+		return true
+	default:
+		return false
+	}
 }
 
 // OrganizationMember The organization member an API key belongs to.

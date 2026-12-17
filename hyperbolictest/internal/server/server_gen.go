@@ -87,6 +87,9 @@ type ServerInterface interface {
 	// ListRentalOptions Get a list of rental options
 	// (GET /v2/on-demand/rental-options)
 	ListRentalOptions(w http.ResponseWriter, r *http.Request)
+	// GetRentalReservationMaxTermPeriod Get how long a rental can be reserved
+	// (GET /v2/on-demand/rental-reservation-max-term-period)
+	GetRentalReservationMaxTermPeriod(w http.ResponseWriter, r *http.Request, params hyperbolic.GetRentalReservationMaxTermPeriodParams)
 	// CreateRental Create a rental
 	// (POST /v2/on-demand/rentals)
 	CreateRental(w http.ResponseWriter, r *http.Request)
@@ -573,6 +576,91 @@ func (siw *ServerInterfaceWrapper) ListRentalOptions(w http.ResponseWriter, r *h
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListRentalOptions(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetRentalReservationMaxTermPeriod operation middleware
+func (siw *ServerInterfaceWrapper) GetRentalReservationMaxTermPeriod(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params hyperbolic.GetRentalReservationMaxTermPeriodParams
+
+	// ------------- Required query parameter "rentalType" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "rentalType", r.URL.Query(), &params.RentalType, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "rentalType"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "rentalType", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "region" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "region", r.URL.Query(), &params.Region, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "region"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "region", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "gpuType" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "gpuType", r.URL.Query(), &params.GPUType, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "gpuType"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "gpuType", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "networkType" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "networkType", r.URL.Query(), &params.NetworkType, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "networkType"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "networkType", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "gpuCount" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "gpuCount", r.URL.Query(), &params.GPUCount, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "gpuCount"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "gpuCount", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetRentalReservationMaxTermPeriod(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1330,6 +1418,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v2/on-demand/has-rental-history", wrapper.HasRentalHistory)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v2/on-demand/rental", wrapper.GetRental)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v2/on-demand/rental-options", wrapper.ListRentalOptions)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v2/on-demand/rental-reservation-max-term-period", wrapper.GetRentalReservationMaxTermPeriod)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/on-demand/rentals", wrapper.CreateRental)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v2/on-demand/rentals/active", wrapper.ListActiveRentals)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v2/on-demand/rentals/history", wrapper.ListRentalHistory)

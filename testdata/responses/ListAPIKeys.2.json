@@ -1,7 +1,9 @@
 [
   {
     "createdAt": "2026-10-21T07:00:00Z",
+    "expiresAt": null,
     "last4": "sample",
+    "name": null,
     "orgId": null,
     "organizationMember": {
       "email": "sample",
@@ -11,6 +13,7 @@
     },
     "publicId": "sample",
     "revokedAt": null,
+    "scopes": null,
     "userId": "sample"
   }
 ]

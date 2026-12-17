@@ -332,6 +332,33 @@ func (p ListRentalHistoryParams) query() url.Values {
 	return q
 }
 
+// MaxReservationTerm calls GET
+// /v2/on-demand/rental-reservation-max-term-period: get how long a rental can
+// be reserved.
+//
+// Get the longest `termPeriodDays` a new reservation of this rental accepts.
+// Pass the same values you would pass to create the rental.
+func (s *RentalsService) MaxReservationTerm(ctx context.Context, params GetRentalReservationMaxTermPeriodParams) (*RentalReservationMaxTermPeriod, error) {
+	c := call{method: http.MethodGet, path: "/v2/on-demand/rental-reservation-max-term-period", idempotent: true, query: params.query()}
+	var out RentalReservationMaxTermPeriod
+	if err := s.t.do(ctx, c, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+func (p GetRentalReservationMaxTermPeriodParams) query() url.Values {
+	q := url.Values{}
+	q.Set("rentalType", fmt.Sprint(p.RentalType))
+	q.Set("region", fmt.Sprint(p.Region))
+	q.Set("gpuType", fmt.Sprint(p.GPUType))
+	if p.NetworkType != nil {
+		q.Set("networkType", fmt.Sprint(*p.NetworkType))
+	}
+	q.Set("gpuCount", fmt.Sprint(p.GPUCount))
+	return q
+}
+
 // Options calls GET /v2/on-demand/rental-options: get a list of rental options.
 func (s *RentalsService) Options(ctx context.Context) ([]RentalOption, error) {
 	c := call{method: http.MethodGet, path: "/v2/on-demand/rental-options", idempotent: true}
@@ -636,7 +663,7 @@ type CreateRentalParams struct {
 	Region     *string    `json:"region,omitempty"`
 	RentalType RentalType `json:"rentalType"`
 
-	// SSHPublicKeyID The saved SSH key to authorize on the rental. Defaults to the most recently added key.
+	// SSHPublicKeyID The saved SSH key to authorize on the rental. When no key is named here or in `sshPublicKeyIds`, the rental gets the default keys from the account's instance settings, or the most recently added key if none are set. Where the region takes a single key, only the first default key is used.
 	SSHPublicKeyID *int `json:"sshPublicKeyId,omitempty"`
 
 	// SSHPublicKeyIds The saved SSH keys to authorize on the rental.
@@ -645,7 +672,7 @@ type CreateRentalParams struct {
 	// StorageVolume Bare metal only.
 	StorageVolume *StorageVolumeChoice `json:"storageVolume,omitempty"`
 
-	// TermPeriodDays Any whole number of days from 1 to 30 where custom reservation lengths are enabled for your account; otherwise one of the standard terms in `options` from `GET /v2/on-demand/reserve-options`.
+	// TermPeriodDays Any whole number of days from 1 to the rental's maximum from `GET /v2/on-demand/rental-reservation-max-term-period`, where custom reservation lengths are enabled for your account; otherwise one of the standard terms in `options` from `GET /v2/on-demand/reserve-options` up to that maximum. The maximum is up to 90 days where supply contracts back the rental, otherwise 30.
 	TermPeriodDays *int      `json:"termPeriodDays,omitempty"`
 	TermType       *TermType `json:"termType,omitempty"`
 }
@@ -1305,6 +1332,128 @@ func (t *RentalOption) UnmarshalJSON(b []byte) error {
 	return err
 }
 
+// RentalReservationMaxTermPeriod How long a new reservation of a rental can run.
+type RentalReservationMaxTermPeriod struct {
+	// MaxTermPeriodDays The longest `termPeriodDays` a new reservation of this rental accepts: up to 90 where supply contracts back it, otherwise 30.
+	MaxTermPeriodDays int `json:"maxTermPeriodDays"`
+}
+
+// RentalScaling A resize of a running rental: in flight, blocked, or last settled.
+type RentalScaling struct {
+	// BlockedReason Why the resize is refused: no free hosts, a node that failed to start, or a change this rental can't take. Null unless `state` is `blocked`.
+	BlockedReason nullable.Nullable[RentalScalingBlockedReason] `json:"blockedReason"`
+
+	// Cancellable True while a refused scale-up waits to be cancelled, which happens without a request.
+	Cancellable bool `json:"cancellable"`
+
+	// FailedNode Instance ref of the node that failed to start, when `blockedReason` is `nodeFailed`.
+	FailedNode nullable.Nullable[string] `json:"failedNode"`
+
+	// Ready How many of the requested nodes are delivered and running.
+	Ready float64 `json:"ready"`
+
+	// Refused The last resize that was refused and so cancelled: a scale-up, or a scale-down when `to` is below `settled`. Reported for ten minutes, or until the next resize is requested.
+	Refused nullable.Nullable[struct {
+		// At When the resize was cancelled.
+		//
+		// Example: 2025-01-31T12:00:00.000Z
+		At time.Time `json:"at"`
+
+		// Reason Why the resize was refused.
+		Reason RentalScalingRefusedReason `json:"reason"`
+
+		// To The node count that was requested.
+		To float64 `json:"to"`
+	}] `json:"refused"`
+
+	// Removing Instance refs of the nodes still being deleted.
+	Removing []string `json:"removing"`
+
+	// Settled The node count the rental last settled at, which a resize in flight started from.
+	Settled float64 `json:"settled"`
+
+	// State Where the last resize stands. `settled` means no resize is in flight.
+	State RentalScalingState `json:"state"`
+
+	// To The node count last requested.
+	To float64 `json:"to"`
+}
+
+// RentalScalingBlockedReason defines model for RentalScaling.BlockedReason.
+type RentalScalingBlockedReason string
+
+// Defines values for RentalScalingBlockedReason.
+const (
+	RentalScalingBlockedReasonNoCapacity  RentalScalingBlockedReason = "noCapacity"
+	RentalScalingBlockedReasonNodeFailed  RentalScalingBlockedReason = "nodeFailed"
+	RentalScalingBlockedReasonUnsupported RentalScalingBlockedReason = "unsupported"
+)
+
+// Valid indicates whether the value is a known member of the RentalScalingBlockedReason enum.
+func (e RentalScalingBlockedReason) Valid() bool {
+	switch e {
+	case RentalScalingBlockedReasonNoCapacity:
+		return true
+	case RentalScalingBlockedReasonNodeFailed:
+		return true
+	case RentalScalingBlockedReasonUnsupported:
+		return true
+	default:
+		return false
+	}
+}
+
+// RentalScalingRefusedReason Why the resize was refused.
+type RentalScalingRefusedReason string
+
+// Defines values for RentalScalingRefusedReason.
+const (
+	RentalScalingRefusedReasonNoCapacity  RentalScalingRefusedReason = "noCapacity"
+	RentalScalingRefusedReasonUnsupported RentalScalingRefusedReason = "unsupported"
+)
+
+// Valid indicates whether the value is a known member of the RentalScalingRefusedReason enum.
+func (e RentalScalingRefusedReason) Valid() bool {
+	switch e {
+	case RentalScalingRefusedReasonNoCapacity:
+		return true
+	case RentalScalingRefusedReasonUnsupported:
+		return true
+	default:
+		return false
+	}
+}
+
+// RentalScalingState Where the last resize stands. `settled` means no resize is in flight.
+type RentalScalingState string
+
+// Defines values for RentalScalingState.
+const (
+	RentalScalingStateBlocked     RentalScalingState = "blocked"
+	RentalScalingStatePending     RentalScalingState = "pending"
+	RentalScalingStateScalingDown RentalScalingState = "scalingDown"
+	RentalScalingStateScalingUp   RentalScalingState = "scalingUp"
+	RentalScalingStateSettled     RentalScalingState = "settled"
+)
+
+// Valid indicates whether the value is a known member of the RentalScalingState enum.
+func (e RentalScalingState) Valid() bool {
+	switch e {
+	case RentalScalingStateBlocked:
+		return true
+	case RentalScalingStatePending:
+		return true
+	case RentalScalingStateScalingDown:
+		return true
+	case RentalScalingStateScalingUp:
+		return true
+	case RentalScalingStateSettled:
+		return true
+	default:
+		return false
+	}
+}
+
 // RentalStatus defines model for RentalStatus.
 type RentalStatus string
 
@@ -1586,6 +1735,9 @@ type RentalWithStatus struct {
 	RentalID          string                            `json:"rentalId"`
 	RentalType        RentalType                        `json:"rentalType"`
 
+	// Scaling The rental's resize in flight or last settled. Null when it has never been resized.
+	Scaling nullable.Nullable[RentalScaling] `json:"scaling"`
+
 	// SpotInterruptAt When a spot rental's scheduled interruption ends it: the capacity is needed back and the rental is terminated at this time. Null when no interruption is scheduled.
 	SpotInterruptAt nullable.Nullable[time.Time] `json:"spotInterruptAt"`
 
@@ -1598,11 +1750,14 @@ type RentalWithStatus struct {
 	SupportsCustomPorts     bool                         `json:"supportsCustomPorts"`
 	SupportsMultipleSSHKeys bool                         `json:"supportsMultipleSshKeys"`
 	SupportsPortForwarding  bool                         `json:"supportsPortForwarding"`
-	SupportsSSHKeyUpdates   bool                         `json:"supportsSshKeyUpdates"`
-	TerminatedAt            nullable.Nullable[time.Time] `json:"terminatedAt"`
-	TerminationReason       nullable.Nullable[string]    `json:"terminationReason"`
-	UpdatedAt               nullable.Nullable[time.Time] `json:"updatedAt"`
-	UserID                  string                       `json:"userId"`
+
+	// SupportsScaling Whether this kind of rental can have nodes added or removed while it runs. A resize can still be refused for the rental's term, region, or size.
+	SupportsScaling       bool                         `json:"supportsScaling"`
+	SupportsSSHKeyUpdates bool                         `json:"supportsSshKeyUpdates"`
+	TerminatedAt          nullable.Nullable[time.Time] `json:"terminatedAt"`
+	TerminationReason     nullable.Nullable[string]    `json:"terminationReason"`
+	UpdatedAt             nullable.Nullable[time.Time] `json:"updatedAt"`
+	UserID                string                       `json:"userId"`
 }
 
 // RequestReservationParams defines model for RequestReservationParams.
@@ -2042,6 +2197,36 @@ type HasRentalHistoryParams struct {
 type GetRentalParams struct {
 	// RentalID The rental's `rentalId`.
 	RentalID string `form:"rentalId" json:"rentalId"`
+}
+
+// GetRentalReservationMaxTermPeriodParams defines parameters for GetRentalReservationMaxTermPeriod.
+type GetRentalReservationMaxTermPeriodParams struct {
+	RentalType  RentalType                                          `form:"rentalType" json:"rentalType"`
+	Region      string                                              `form:"region" json:"region"`
+	GPUType     string                                              `form:"gpuType" json:"gpuType"`
+	NetworkType *GetRentalReservationMaxTermPeriodParamsNetworkType `form:"networkType,omitempty" json:"networkType,omitempty"`
+	GPUCount    int                                                 `form:"gpuCount" json:"gpuCount"`
+}
+
+// GetRentalReservationMaxTermPeriodParamsNetworkType defines parameters for GetRentalReservationMaxTermPeriod.
+type GetRentalReservationMaxTermPeriodParamsNetworkType string
+
+// Defines values for GetRentalReservationMaxTermPeriodParamsNetworkType.
+const (
+	GetRentalReservationMaxTermPeriodParamsNetworkTypeEthernet   GetRentalReservationMaxTermPeriodParamsNetworkType = "ethernet"
+	GetRentalReservationMaxTermPeriodParamsNetworkTypeInfiniband GetRentalReservationMaxTermPeriodParamsNetworkType = "infiniband"
+)
+
+// Valid indicates whether the value is a known member of the GetRentalReservationMaxTermPeriodParamsNetworkType enum.
+func (e GetRentalReservationMaxTermPeriodParamsNetworkType) Valid() bool {
+	switch e {
+	case GetRentalReservationMaxTermPeriodParamsNetworkTypeEthernet:
+		return true
+	case GetRentalReservationMaxTermPeriodParamsNetworkTypeInfiniband:
+		return true
+	default:
+		return false
+	}
 }
 
 // ListActiveRentalsParams defines parameters for ListActiveRentals.

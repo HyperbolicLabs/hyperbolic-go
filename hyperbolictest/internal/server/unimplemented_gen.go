@@ -146,6 +146,11 @@ func (Unimplemented) ListRentalHistory(w http.ResponseWriter, _ *http.Request, _
 	http.Error(w, `{"code":"NOT_IMPLEMENTED","message":"hyperbolictest does not model Rentals.ListHistory"}`, http.StatusNotImplemented)
 }
 
+// GetRentalReservationMaxTermPeriod answers GET /v2/on-demand/rental-reservation-max-term-period with 501.
+func (Unimplemented) GetRentalReservationMaxTermPeriod(w http.ResponseWriter, _ *http.Request, _ hyperbolic.GetRentalReservationMaxTermPeriodParams) {
+	http.Error(w, `{"code":"NOT_IMPLEMENTED","message":"hyperbolictest does not model Rentals.MaxReservationTerm"}`, http.StatusNotImplemented)
+}
+
 // ListRentalOptions answers GET /v2/on-demand/rental-options with 501.
 func (Unimplemented) ListRentalOptions(w http.ResponseWriter, _ *http.Request) {
 	http.Error(w, `{"code":"NOT_IMPLEMENTED","message":"hyperbolictest does not model Rentals.Options"}`, http.StatusNotImplemented)

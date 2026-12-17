@@ -98,6 +98,9 @@ services:
       ExtendReserved:
         operation: ondemand-extendReservedRental
         id: ExtendReservedRental
+      MaxReservationTerm:
+        operation: ondemand-getRentalReservationMaxTermPeriod
+        id: GetRentalReservationMaxTermPeriod
 
   StorageVolumes:
     doc: manages network storage volumes and their attachments.
@@ -178,14 +181,6 @@ services:
         operation: user-deleteCurrentUser
         id: DeleteCurrentUser
 
-# Named types for schemas the spec repeats inline, so each has one Go type.
-#
-# enums: one Go string type, with a constant per value, for the inline enums
-# on `property`: those whose values are among `values`, or, without
-# `values`, all of them (which must then share one value set).
-# unions: a oneOf hoisted from `property` (or the method response `schema`),
-# with its variants named in order and a discriminator on the property that
-# tells them apart, which the spec does not declare yet.
   Kubernetes:
     doc: manages Kubernetes clusters backed by GPU node pools.
     methods:
@@ -204,14 +199,18 @@ services:
       DeleteCluster:
         operation: kubernetes-deleteCluster
         id: DeleteKubernetesCluster
+        # Deleting a cluster that is already terminating succeeds again.
         idempotent: true
       RenameCluster:
         operation: kubernetes-renameCluster
         id: RenameKubernetesCluster
+        # Sets the display name, so a repeat changes nothing.
         idempotent: true
       ScaleNodePool:
         operation: kubernetes-scalePool
         id: ScaleKubernetesNodePool
+        # A repeat of a scale that took effect succeeds with resized false. A
+        # repeated cancel fails with CONFLICT, which changes nothing.
         idempotent: true
       Kubeconfig:
         operation: kubernetes-getKubeconfig
@@ -223,6 +222,14 @@ services:
         operation: kubernetes-getClusterOptions
         id: GetKubernetesClusterOptions
 
+# Named types for schemas the spec repeats inline, so each has one Go type.
+#
+# enums: one Go string type, with a constant per value, for the inline enums
+# on `property`: those whose values are among `values`, or, without
+# `values`, all of them (which must then share one value set).
+# unions: a oneOf hoisted from `property` (or the method response `schema`),
+# with its variants named in order and a discriminator on the property that
+# tells them apart, which the spec does not declare yet.
 enums:
   GPUFormFactor:
     property: gpuFormFactor

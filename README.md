@@ -115,13 +115,13 @@ The client groups the API's operations into services named after the specificati
 
 | Service | Methods |
 |---|---|
-| `Rentals` | `Options`, `Create`, `Get`, `ListActive`, `ListHistory`, `HasHistory`, `ActiveSummary`, `Update`, `Terminate`, `RebootInstance`, `AttachSSHKey`, `DetachSSHKey`, and reservations: `ReserveOptions`, `RequestReservation`, `ConversionQuote`, `ConvertToReserved`, `ExtensionQuote`, `ExtendReserved` |
+| `Rentals` | `Options`, `Create`, `Get`, `ListActive`, `ListHistory`, `HasHistory`, `ActiveSummary`, `Update`, `Terminate`, `RebootInstance`, `AttachSSHKey`, `DetachSSHKey`, and reservations: `ReserveOptions`, `RequestReservation`, `ConversionQuote`, `ConvertToReserved`, `ExtensionQuote`, `ExtendReserved`, `MaxReservationTerm` |
 | `StorageVolumes` | `Options`, `List`, `Create`, `Update`, `Attach`, `Terminate` |
 | `SSHKeys` | `List`, `ListForRental`, `Create`, `Update`, `Delete` |
 | `Balances` | `Get` |
 | `APIKeys` | `List` |
 | `Users` | `Me`, `UpdateMe`, `VerifyPhoneNumber`, `DeleteMe` |
-| `Kubernetes` | `ListClusters`, `GetCluster`, `CreateCluster`, `DeleteCluster`, `RenameCluster`, `ScaleNodePool`, `Kubeconfig`, `GPUOffers`, `Options`. Not available yet: see below |
+| `Kubernetes` | `ListClusters`, `GetCluster`, `CreateCluster`, `DeleteCluster`, `RenameCluster`, `ScaleNodePool`, `Kubeconfig`, `GPUOffers`, `Options` |
 
 Each method takes a `context.Context` and, when the operation has inputs, one `...Params` struct. Its doc comment names the HTTP call it makes. Deprecated operations are left out.
 

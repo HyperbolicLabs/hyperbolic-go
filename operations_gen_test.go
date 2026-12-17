@@ -167,6 +167,12 @@ var generatedOperations = []generatedOperation{
 		},
 	},
 	{
+		name: "Rentals.MaxReservationTerm", verb: "GET", path: "/v2/on-demand/rental-reservation-max-term-period", id: "GetRentalReservationMaxTermPeriod", idempotent: true,
+		call: func(ctx context.Context, c *hyperbolic.Client) (any, error) {
+			return c.Rentals.MaxReservationTerm(ctx, hyperbolic.GetRentalReservationMaxTermPeriodParams{})
+		},
+	},
+	{
 		name: "Rentals.Options", verb: "GET", path: "/v2/on-demand/rental-options", id: "ListRentalOptions", idempotent: true,
 		call: func(ctx context.Context, c *hyperbolic.Client) (any, error) {
 			return c.Rentals.Options(ctx)
