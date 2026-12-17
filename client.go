@@ -215,7 +215,7 @@ func (t *transport) send(ctx context.Context, cl call, payload []byte) ([]byte, 
 	if payload != nil {
 		body = bytes.NewReader(payload)
 	}
-	u := t.baseURL.JoinPath(cl.path)
+	u := t.baseURL.JoinPath(cl.path) //nolint:gosec // cl.path is a constant from the generated operations, never user input
 	u.RawQuery = cl.query.Encode()
 	req, err := http.NewRequestWithContext(ctx, cl.method, u.String(), body)
 	if err != nil {
