@@ -15,6 +15,7 @@ make generate          # regenerate the SDK from openapi/
 make verify-generated  # fail if the generated files are stale
 make spec-sync         # pull the published spec and regenerate
 make spec-diff         # how the spec changed since origin/main
+make api-diff          # how the Go API changed since origin/main
 make api-check         # how the Go API changed since the last release
 make release-version   # the version the next release gets
 ```

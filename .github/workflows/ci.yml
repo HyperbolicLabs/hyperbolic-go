@@ -4,6 +4,9 @@ on:
   push:
     branches: [main]
   pull_request:
+    # labeled and unlabeled rerun the API checks when breaking-api-change is
+    # added or removed.
+    types: [opened, synchronize, reopened, labeled, unlabeled]
 
 permissions:
   contents: read
@@ -64,21 +67,14 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: stable
-      # Lists every change to the exported Go API since the last release, and
-      # fails on an incompatible one unless the PR is labeled to accept it.
-      # gorelease only reports incompatible changes (below v1 it accepts any
-      # version), so the failure is this step's.
-      - name: Compare the Go API with the last release
+      # Lists what this pull request changes in the exported Go API, and fails
+      # on an incompatible change unless the PR is labeled to accept it. It
+      # compares with the base branch, not the last release, so a break that
+      # is already on main does not fail every later pull request.
+      - name: Compare the Go API with the base branch
         continue-on-error: ${{ contains(github.event.pull_request.labels.*.name, 'breaking-api-change') }}
         run: |
-          set -o pipefail
-          if [ -z "$(git tag --list 'v*')" ]; then
-            echo "No release yet, so nothing to compare."
-            exit 0
-          fi
-          # gorelease refuses a checkout with untracked files, so the report goes outside it.
-          make api-check | tee "$RUNNER_TEMP/gorelease.txt"
-          if grep -q '^## incompatible changes' "$RUNNER_TEMP/gorelease.txt"; then
+          if ! make api-diff BASE=${{ github.event.pull_request.base.sha }}; then
             echo "::error::This change breaks the exported Go API. If that is intended, label the pull request breaking-api-change and say in its description what users must change."
             exit 1
           fi

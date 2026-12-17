@@ -4,7 +4,7 @@ GOVULNCHECK_VERSION ?= v1.10.0
 
 # The published spec the SDK is generated from.
 SPEC_URL ?= https://api.hyperbolic.ai/v2/openapi.json
-# The git ref spec-diff compares openapi/openapi.json against.
+# The git ref spec-diff and api-diff compare against.
 BASE ?= origin/main
 
 LOCALBIN ?= $(CURDIR)/bin
@@ -78,6 +78,10 @@ spec-diff: ## List how the spec changed since BASE, and fail on changes that bre
 		$(TOOL) oasdiff breaking $(LOCALBIN)/openapi.base.json $(CURDIR)/openapi/openapi.json --fail-on ERR \
 			--severity-levels $(CURDIR)/openapi/oasdiff-severity.txt; \
 	fi
+
+.PHONY: api-diff
+api-diff: ## List how the exported Go API changed since BASE, and fail on an incompatible change.
+	@hack/api-diff.sh $(BASE)
 
 ##@ Release
 

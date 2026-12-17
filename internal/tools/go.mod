@@ -6,6 +6,7 @@ go 1.26.0
 
 tool (
 	github.com/oasdiff/oasdiff
+	golang.org/x/exp/cmd/apidiff
 	golang.org/x/exp/cmd/gorelease
 )
 
