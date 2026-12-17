@@ -1,0 +1,1084 @@
+/*
+Copyright 2026 Hyperbolic Labs, Inc.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
+package hyperbolictest
+
+import (
+	"bytes"
+	"cmp"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"hash/fnv"
+	"math"
+	"net/http"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/oapi-codegen/nullable"
+
+	hyperbolic "github.com/HyperbolicLabs/hyperbolic-go"
+)
+
+// Managed Kubernetes paths served by the fake.
+const (
+	// PathKubernetesClusters lists (GET) and creates (POST) clusters.
+	PathKubernetesClusters = "/v2/kubernetes/clusters"
+	// PathKubernetesCluster reads one cluster (GET).
+	PathKubernetesCluster       = "/v2/kubernetes/clusters/cluster"
+	PathKubernetesKubeconfig    = "/v2/kubernetes/clusters/kubeconfig"
+	PathKubernetesDeleteCluster = "/v2/kubernetes/clusters/delete"
+	PathKubernetesRenameCluster = "/v2/kubernetes/clusters/rename"
+	PathKubernetesScaleNodePool = "/v2/kubernetes/clusters/pools/scale"
+	PathKubernetesGPUOffers     = "/v2/kubernetes/gpu-offers"
+	// PathKubernetesOptions reads the Kubernetes versions and add-ons a new
+	// cluster can be created with (GET).
+	PathKubernetesOptions = "/v2/kubernetes/options"
+)
+
+// The phases a fake cluster goes through. The API reports a phase as a plain
+// string in status.phase, and the conditions, Ready above all, are the precise
+// signal.
+const (
+	// ClusterPhasePending is a cluster the create accepted and nothing has
+	// been provisioned for yet. A create answers with it.
+	ClusterPhasePending = "Pending"
+	// ClusterPhaseProvisioning is a cluster whose control plane and workers
+	// are coming up.
+	ClusterPhaseProvisioning = "Provisioning"
+	// ClusterPhaseProvisioningWorkers is a cluster whose control plane is up,
+	// so it has an endpoint and a kubeconfig, while its workers come up.
+	ClusterPhaseProvisioningWorkers = "ProvisioningWorkers"
+	// ClusterPhaseRunning is a cluster whose Ready condition is True.
+	ClusterPhaseRunning = "Running"
+	// ClusterPhaseFailed is a cluster whose bring-up failed. It never
+	// becomes Ready.
+	ClusterPhaseFailed = "Failed"
+)
+
+// DefaultClusterReadyAfter is how many GetCluster reads a new cluster takes
+// to become Ready unless SetClusterReadyAfter changes it.
+const DefaultClusterReadyAfter = 2
+
+// DefaultClusterTeardownAfter is how many GetCluster reads a deleted cluster
+// is still found by unless SetClusterTeardownAfter changes it.
+const DefaultClusterTeardownAfter = 2
+
+const (
+	// displayNameAnnotation holds the name set at create or with rename.
+	displayNameAnnotation = "hyperbolic.ai/display-name"
+	// clusterNamespace is the fake account's namespace: its user id,
+	// normalized the way the API derives namespaces. The API does not
+	// publish it, but a kubeconfig's SSO client id still carries it.
+	clusterNamespace         = "user-hyperbolictest"
+	defaultKubernetesVersion = "v1.35.7"
+	// The conditions a cluster reports, in the order the API lists them. The
+	// API publishes only these.
+	condControlPlaneReady = "ControlPlaneReady"
+	condWorkersReady      = "WorkersReady"
+	condNodesJoined       = "NodesJoined"
+	condAddonsReady       = "AddonsReady"
+	condReady             = "Ready"
+)
+
+// conditionMessages is the API's own text for each condition and status. It
+// publishes no reason, and no message of the cluster controller's.
+var conditionMessages = map[string]map[string]string{
+	condControlPlaneReady: {
+		"True":    "The control plane is ready.",
+		"False":   "The control plane is not ready.",
+		"Unknown": "The control plane has not reported yet.",
+	},
+	condWorkersReady: {
+		"True":    "Every worker node is ready.",
+		"False":   "Some worker nodes are not ready.",
+		"Unknown": "The worker nodes have not reported yet.",
+	},
+	condNodesJoined: {
+		"True":    "Every worker node has joined the cluster.",
+		"False":   "Worker nodes are still joining the cluster.",
+		"Unknown": "Worker nodes have not reported joining yet.",
+	},
+	condAddonsReady: {
+		"True":    "The cluster's add-ons are installed.",
+		"False":   "The cluster's add-ons are not installed yet.",
+		"Unknown": "The add-ons have not reported yet.",
+	},
+	condReady: {
+		"True":    "The cluster is ready to use.",
+		"False":   "The cluster is not ready.",
+		"Unknown": "The cluster has not reported readiness yet.",
+	},
+}
+
+// dnsLabel is the API's rule for every name in a cluster request.
+var dnsLabel = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?$`)
+
+// DefaultKubernetesGPUOffers is the set of GPU offers a new Server starts
+// with, cheapest first, as the API lists them. Every node is a whole machine
+// of 8 GPUs. A create names an offer by its CanonicalGPUType and, optionally,
+// its Region.
+func DefaultKubernetesGPUOffers() []hyperbolic.KubernetesGPUOffer {
+	return []hyperbolic.KubernetesGPUOffer{
+		{
+			ID: "rtx-6000-pro-us-east-4-virtual-machine-ethernet", GPUType: "RTX PRO 6000", CanonicalGPUType: "rtx-6000-pro",
+			FormFactor: "pcie", Memory: "96 GB",
+			Region: "us-east-4", Machine: hyperbolic.KubernetesGPUOfferMachineVirtualMachine, Connection: "ethernet",
+			GpusPerNode: 8, PricePerGPUHour: 1.8, InStock: 16, MaxNodes: nullable.NewNullableWithValue(2),
+		},
+		{
+			ID: "h100-us-central-3-virtual-machine-infiniband", GPUType: "H100", CanonicalGPUType: "h100",
+			FormFactor: "sxm5", Memory: "80 GB",
+			Region: "us-central-3", Machine: hyperbolic.KubernetesGPUOfferMachineVirtualMachine, Connection: "infiniband",
+			GpusPerNode: 8, PricePerGPUHour: 2.75, InStock: 32, MaxNodes: nullable.NewNullableWithValue(4),
+		},
+		{
+			ID: "h200-us-southeast-1-virtual-machine-ethernet", GPUType: "H200", CanonicalGPUType: "h200",
+			FormFactor: "sxm5", Memory: "141 GB",
+			Region: "us-southeast-1", Machine: hyperbolic.KubernetesGPUOfferMachineVirtualMachine, Connection: "ethernet",
+			GpusPerNode: 8, PricePerGPUHour: 3.99, InStock: 16, MaxNodes: nullable.NewNullNullable[int](),
+		},
+	}
+}
+
+// DefaultKubernetesClusterOptions is what a new Server lets a cluster be
+// created with: Kubernetes 1.35, v1.35.7 by default, and two add-ons, both
+// installed by default.
+func DefaultKubernetesClusterOptions() hyperbolic.KubernetesClusterOptions {
+	return hyperbolic.KubernetesClusterOptions{
+		KubernetesVersions: hyperbolic.KubernetesVersions{
+			Default:         hyperbolic.Ptr(defaultKubernetesVersion),
+			SupportedMinors: []string{"1.35"},
+		},
+		AddOns: []hyperbolic.KubernetesClusterAddOn{
+			{Name: "gpu-operator", Version: "v26.3.3", Default: true},
+			{Name: "network-operator", Version: "26.4.1", Default: true},
+		},
+	}
+}
+
+// kubeState is the fake's managed Kubernetes state, guarded by Server.mu.
+type kubeState struct {
+	offers  []hyperbolic.KubernetesGPUOffer
+	options hyperbolic.KubernetesClusterOptions
+	// clusters holds the clusters not yet gone, by name, and order their
+	// names oldest first.
+	clusters map[string]*kubeCluster
+	order    []string
+	// requests holds every launch by requestId, including clusters that are
+	// gone, so a replayed create keeps answering as the API does.
+	requests      map[string]*kubeCluster
+	nextID        int64
+	readyAfter    int
+	teardownAfter int
+}
+
+func newKubeState() kubeState {
+	return kubeState{
+		offers:        DefaultKubernetesGPUOffers(),
+		options:       DefaultKubernetesClusterOptions(),
+		clusters:      map[string]*kubeCluster{},
+		requests:      map[string]*kubeCluster{},
+		nextID:        1000,
+		readyAfter:    DefaultClusterReadyAfter,
+		teardownAfter: DefaultClusterTeardownAfter,
+	}
+}
+
+// kubeCluster is one cluster. Its API objects are built from it on every
+// read, so they never share memory with the state or each other.
+type kubeCluster struct {
+	name      string
+	request   []byte // the create body with defaults applied, to tell replays apart
+	createdAt time.Time
+
+	displayName string
+	version     string
+	localDisk   string
+	addOns      []string // nil means the default add-ons
+	// pool is the node group as requested, its GPU named by type. The API
+	// resolves the type and region to a GPU class it does not publish.
+	pool       hyperbolic.KubernetesClusterNodePoolSpec
+	generation int
+	// noSSO is a cluster without SSO sign-in, which has no downloadable
+	// kubeconfig (412 PRECONDITION_FAILED). Its only credential is the
+	// cluster's admin kubeconfig, which the API keeps internal.
+	noSSO bool
+
+	phase string
+	// readyAfter is how many GetCluster reads take the cluster to Running,
+	// and reads how many it has had. Zero readyAfter means it moves only
+	// with SetClusterPhase.
+	readyAfter int
+	reads      int
+	cpReadyAt  time.Time
+	readyAt    time.Time
+	// started is set once the cluster has been Running. Only then can its
+	// node group be scaled.
+	started bool
+	// settled is the node count the pool last finished a change at. A
+	// change settles on the next GetCluster read.
+	settled int
+	// noCapacity holds a scale-up waiting for GPU capacity: it does not
+	// settle, and it reads as blocked until withdrawn or capacity returns.
+	noCapacity bool
+
+	deletedAt     time.Time
+	teardownAfter int
+	deleteReads   int
+}
+
+// SetClusterReadyAfter sets how many GetCluster reads a cluster created
+// afterwards takes to become Ready. Its control plane comes up, with an
+// endpoint and a kubeconfig, one read before that. Zero leaves new clusters
+// Pending until SetClusterPhase moves them. The default is
+// DefaultClusterReadyAfter. Listing clusters does not count as a read.
+func (s *Server) SetClusterReadyAfter(reads int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.kube.readyAfter = max(0, reads)
+}
+
+// SetClusterTeardownAfter sets how many GetCluster reads a cluster deleted
+// afterwards is still found by. Until then it reads as terminating, with
+// metadata.deletionTimestamp set, and on that read it is gone and answers 404.
+// Zero keeps deleted clusters until FinishClusterDeletion. The default is
+// DefaultClusterTeardownAfter.
+func (s *Server) SetClusterTeardownAfter(reads int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.kube.teardownAfter = max(0, reads)
+}
+
+// SetClusterPhase moves a cluster to phase, one of the ClusterPhase
+// constants, and stops it moving on its own. Running sets the Ready
+// condition and lets its node group be scaled. It reports whether the
+// cluster exists and the phase is one the fake models.
+func (s *Server) SetClusterPhase(name, phase string) bool {
+	switch phase {
+	case ClusterPhasePending, ClusterPhaseProvisioning, ClusterPhaseProvisioningWorkers, ClusterPhaseRunning, ClusterPhaseFailed:
+	default:
+		return false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	c, ok := s.kube.clusters[name]
+	if !ok {
+		return false
+	}
+	c.readyAfter = 0
+	c.setPhase(phase, time.Now().UTC().Truncate(time.Second))
+	return true
+}
+
+// SetClusterCapacity sets whether a cluster's node group can find GPU
+// capacity. Without it, a scale-up does not settle and its scale state reads
+// blocked (InsufficientCapacity), which is the only increase the API lets a
+// caller withdraw with cancel. Restoring capacity lets a waiting increase
+// settle on the next GetCluster read. It reports whether the cluster exists.
+func (s *Server) SetClusterCapacity(name string, available bool) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	c, ok := s.kube.clusters[name]
+	if !ok {
+		return false
+	}
+	c.noCapacity = !available
+	return true
+}
+
+// FinishClusterDeletion ends a deleted cluster's teardown, so it is gone
+// from then on. It reports whether a deleted cluster was found.
+func (s *Server) FinishClusterDeletion(name string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	c, ok := s.kube.clusters[name]
+	if !ok || c.deletedAt.IsZero() {
+		return false
+	}
+	s.kube.removeLocked(name)
+	return true
+}
+
+// Clusters returns the clusters that are not gone, terminating ones
+// included, oldest first. Reading them does not move them along.
+func (s *Server) Clusters() []hyperbolic.KubernetesClusterWithOwner {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make([]hyperbolic.KubernetesClusterWithOwner, 0, len(s.kube.order))
+	for _, name := range s.kube.order {
+		out = append(out, s.kube.clusters[name].withOwner())
+	}
+	return out
+}
+
+// SetKubernetesGPUOffers replaces the GPU offers. Creates and scale-ups are
+// priced against them.
+func (s *Server) SetKubernetesGPUOffers(offers ...hyperbolic.KubernetesGPUOffer) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.kube.offers = append([]hyperbolic.KubernetesGPUOffer(nil), offers...)
+}
+
+// SetClusterSSO sets whether a cluster has SSO sign-in. Without it,
+// Kubeconfig answers 412 PRECONDITION_FAILED, as the API does for a cluster
+// whose control plane has no SSO. Clusters have it by default. It reports
+// whether the cluster exists.
+func (s *Server) SetClusterSSO(name string, enabled bool) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	c, ok := s.kube.clusters[name]
+	if !ok {
+		return false
+	}
+	c.noSSO = !enabled
+	return true
+}
+
+// SetKubernetesClusterOptions replaces the Kubernetes versions and add-ons
+// GET /v2/kubernetes/options reports. A create is checked against them: its
+// version's minor must be listed in SupportedMinors unless that is empty, and
+// one that names no version gets Default.
+func (s *Server) SetKubernetesClusterOptions(options hyperbolic.KubernetesClusterOptions) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	options.KubernetesVersions.SupportedMinors = slices.Clone(options.KubernetesVersions.SupportedMinors)
+	options.AddOns = slices.Clone(options.AddOns)
+	s.kube.options = options
+}
+
+func (k *kubeState) removeLocked(name string) {
+	delete(k.clusters, name)
+	k.order = slices.DeleteFunc(k.order, func(n string) bool { return n == name })
+}
+
+// offerLocked prices a pool as the API does: the cheapest offer of its GPU
+// type (an offer's canonicalGpuType) with its GPUs per node, in its region
+// when it names one.
+func (k *kubeState) offerLocked(gpuType string, gpus int, region *string) (hyperbolic.KubernetesGPUOffer, bool) {
+	var best *hyperbolic.KubernetesGPUOffer
+	for i, o := range k.offers {
+		if o.CanonicalGPUType != gpuType || o.GpusPerNode != gpus || (region != nil && o.Region != *region) {
+			continue
+		}
+		if best == nil || o.PricePerGPUHour < best.PricePerGPUHour {
+			best = &k.offers[i]
+		}
+	}
+	if best == nil {
+		return hyperbolic.KubernetesGPUOffer{}, false
+	}
+	return *best, true
+}
+
+// costPerHourCents is what nodes of an offer cost, rounded to whole cents as
+// the API bills them.
+func costPerHourCents(o hyperbolic.KubernetesGPUOffer, gpusPerNode, nodes int) float64 {
+	return math.Round(o.PricePerGPUHour * 100 * float64(gpusPerNode*nodes))
+}
+
+// setPhase moves the cluster to phase, stamping the condition transitions it
+// passes.
+func (c *kubeCluster) setPhase(phase string, now time.Time) {
+	c.phase = phase
+	switch phase {
+	case ClusterPhaseProvisioningWorkers:
+		if c.cpReadyAt.IsZero() {
+			c.cpReadyAt = now
+		}
+	case ClusterPhaseRunning:
+		if c.cpReadyAt.IsZero() {
+			c.cpReadyAt = now
+		}
+		if c.readyAt.IsZero() {
+			c.readyAt = now
+		}
+		c.started = true
+	}
+}
+
+// observe is one GetCluster read: a pool change settles, and the bring-up
+// moves on.
+func (c *kubeCluster) observe(now time.Time) {
+	c.reads++
+	if !c.blocked() {
+		c.settled = c.pool.NodeCount
+	}
+	if c.readyAfter == 0 {
+		return
+	}
+	switch {
+	case c.reads >= c.readyAfter:
+		c.setPhase(ClusterPhaseRunning, now)
+	case c.reads >= c.readyAfter-1:
+		c.setPhase(ClusterPhaseProvisioningWorkers, now)
+	default:
+		c.setPhase(ClusterPhaseProvisioning, now)
+	}
+}
+
+func (c *kubeCluster) controlPlaneUp() bool {
+	return c.phase == ClusterPhaseProvisioningWorkers || c.phase == ClusterPhaseRunning
+}
+
+func (c *kubeCluster) terminating() bool { return !c.deletedAt.IsZero() }
+
+// scaling reports a node-group change in flight on a running cluster.
+func (c *kubeCluster) scaling() bool {
+	return c.phase == ClusterPhaseRunning && c.settled != c.pool.NodeCount
+}
+
+// scalingUp reports nodes joining a running cluster, which holds its Ready
+// condition False until they have.
+func (c *kubeCluster) scalingUp() bool { return c.scaling() && c.pool.NodeCount > c.settled }
+
+// blocked reports a scale-up waiting for GPU capacity.
+func (c *kubeCluster) blocked() bool { return c.noCapacity && c.scalingUp() }
+
+// capacityReason is the blockedReason a scale-up waiting for capacity reads.
+const capacityReason = "InsufficientCapacity"
+
+func (c *kubeCluster) endpoint() string {
+	h := fnv.New64a()
+	_, _ = h.Write([]byte(clusterNamespace + "/" + c.name))
+	return fmt.Sprintf("%016x.controlplanes.hyperbolictest.example:6443", h.Sum64())
+}
+
+func (c *kubeCluster) cpReplicas() int { return 3 }
+
+func (c *kubeCluster) metadata() hyperbolic.KubernetesClusterMetadata {
+	created := c.createdAt
+	m := hyperbolic.KubernetesClusterMetadata{
+		Name:              c.name,
+		Generation:        hyperbolic.Ptr(c.generation),
+		CreationTimestamp: &created,
+	}
+	if c.displayName != "" {
+		m.Annotations = &map[string]string{displayNameAnnotation: c.displayName}
+	}
+	if c.terminating() {
+		deleted := c.deletedAt
+		m.DeletionTimestamp = &deleted
+	}
+	return m
+}
+
+func (c *kubeCluster) spec() hyperbolic.KubernetesClusterSpec {
+	pool := c.pool
+	pool.Region = hyperbolic.Ptr(*c.pool.Region)
+	pool.GPU.Type = hyperbolic.Ptr(*c.pool.GPU.Type)
+	s := hyperbolic.KubernetesClusterSpec{
+		KubernetesVersion: hyperbolic.Ptr(c.version),
+		ControlPlane: hyperbolic.KubernetesClusterControlPlaneSpec{
+			Replicas: hyperbolic.Ptr(c.cpReplicas()),
+		},
+		Pools: &[]hyperbolic.KubernetesClusterNodePoolSpec{pool},
+		Cni: &struct {
+			Name string `json:"name"`
+		}{Name: "flannel"},
+		Storage: &struct {
+			LocalDisk string `json:"localDisk"`
+		}{LocalDisk: c.localDisk},
+	}
+	if c.addOns != nil {
+		addOns := slices.Clone(c.addOns)
+		s.AddOns = &addOns
+	}
+	return s
+}
+
+// status is what the cluster reports in its phase, the way the API publishes
+// it: only the five documented conditions, each with the API's own message
+// for its status and no reason, and no controller message.
+func (c *kubeCluster) status() *hyperbolic.KubernetesClusterStatus {
+	nodes := c.pool.NodeCount
+	running, cpUp := c.phase == ClusterPhaseRunning, c.controlPlaneUp()
+	scalingUp := c.scalingUp()
+
+	cond := func(typ string, ok bool, at time.Time) hyperbolic.KubernetesClusterCondition {
+		status := "True"
+		if !ok {
+			status, at = "False", c.createdAt
+		}
+		return hyperbolic.KubernetesClusterCondition{
+			Type: typ, Status: status, Message: conditionMessages[typ][status],
+			LastTransitionTime: at, ObservedGeneration: hyperbolic.Ptr(c.generation),
+		}
+	}
+	conditions := []hyperbolic.KubernetesClusterCondition{
+		cond(condControlPlaneReady, cpUp, c.cpReadyAt),
+		cond(condWorkersReady, running && !scalingUp, c.readyAt),
+		cond(condNodesJoined, running, c.readyAt),
+		cond(condAddonsReady, running, c.readyAt),
+		cond(condReady, running && !scalingUp, c.readyAt),
+	}
+
+	readyWorkers, available := 0, 0
+	if running {
+		readyWorkers, available = min(nodes, c.settled), min(nodes, c.settled)
+		if !c.scaling() {
+			readyWorkers, available = nodes, nodes
+		}
+	}
+	readyCP := 0
+	if cpUp {
+		readyCP = c.cpReplicas()
+	}
+	pool := hyperbolic.KubernetesClusterNodePoolStatus{Name: c.pool.Name, Region: hyperbolic.Ptr(*c.pool.Region)}
+	if c.phase != ClusterPhasePending {
+		pool.DesiredNodes = hyperbolic.Ptr(nodes)
+		pool.CurrentNodes = hyperbolic.Ptr(max(nodes, c.settled))
+		pool.AvailableNodes = hyperbolic.Ptr(available)
+		pool.SettledNodes = hyperbolic.Ptr(c.settled)
+	}
+	if c.blocked() {
+		pool.BlockedReason = hyperbolic.Ptr(capacityReason)
+	}
+	st := &hyperbolic.KubernetesClusterStatus{
+		ObservedGeneration: hyperbolic.Ptr(c.generation),
+		Phase:              hyperbolic.Ptr(c.phase),
+		Conditions:         &conditions,
+		ReadyWorkers:       hyperbolic.Ptr(fmt.Sprintf("%d/%d", readyWorkers, nodes)),
+		ReadyControlPlane:  hyperbolic.Ptr(fmt.Sprintf("%d/%d", readyCP, c.cpReplicas())),
+		Pools:              &[]hyperbolic.KubernetesClusterNodePoolStatus{pool},
+	}
+	if c.phase != ClusterPhasePending {
+		st.KubernetesVersion = hyperbolic.Ptr(c.version)
+	}
+	if cpUp {
+		st.ControlPlaneEndpoint = hyperbolic.Ptr(c.endpoint())
+		st.CertificateAuthorityData = hyperbolic.Ptr(base64.StdEncoding.EncodeToString([]byte("hyperbolictest CA, not a real certificate")))
+	}
+	return st
+}
+
+func (c *kubeCluster) object() hyperbolic.KubernetesCluster {
+	return hyperbolic.KubernetesCluster{Metadata: c.metadata(), Spec: c.spec(), Status: c.status()}
+}
+
+func (c *kubeCluster) withOwner() hyperbolic.KubernetesClusterWithOwner {
+	return hyperbolic.KubernetesClusterWithOwner{
+		Metadata: c.metadata(), Spec: c.spec(), Status: c.status(),
+		Owner: nullable.NewNullableWithValue(hyperbolic.KubernetesClusterOwner{UserID: "user_hyperbolictest", OrgID: nullable.NewNullNullable[string]()}),
+	}
+}
+
+// summary is the cluster as the list reports it.
+func (c *kubeCluster) summary() hyperbolic.KubernetesClusterSummary {
+	st := c.status()
+	ready := c.phase == ClusterPhaseRunning && !c.scalingUp()
+	scaling := c.scaling() && !c.terminating()
+	nodes := c.pool.NodeCount
+	sum := hyperbolic.KubernetesClusterSummary{
+		Name:                 c.name,
+		Phase:                st.Phase,
+		Ready:                ready,
+		Terminating:          c.terminating(),
+		Endpoint:             st.ControlPlaneEndpoint,
+		KubernetesVersion:    hyperbolic.Ptr(c.version),
+		ControlPlaneReplicas: c.cpReplicas(),
+		Scaling:              scaling,
+		Operational:          ready || scaling,
+		Workers:              nullable.NewNullableWithValue(readyCount(*st.ReadyWorkers)),
+		ControlPlaneNodes:    nullable.NewNullableWithValue(readyCount(*st.ReadyControlPlane)),
+		DesiredWorkerNodes:   nodes,
+		DesiredGPUCount:      nodes * c.pool.GPU.Count,
+		Pools: []hyperbolic.KubernetesClusterSummaryNodePool{{
+			Name: c.pool.Name, GPUType: hyperbolic.Ptr(*c.pool.GPU.Type), GPUCount: c.pool.GPU.Count, NodeCount: nodes,
+			Region: hyperbolic.Ptr(*c.pool.Region), Scale: c.scaleState(),
+		}},
+	}
+	if c.displayName != "" {
+		sum.DisplayName = hyperbolic.Ptr(c.displayName)
+	}
+	return sum
+}
+
+// scaleState is the pool's node-count change, null before the pool is placed.
+func (c *kubeCluster) scaleState() nullable.Nullable[hyperbolic.KubernetesNodePoolScaleState] {
+	var state hyperbolic.KubernetesNodePoolScaleState
+	var err error
+	to := c.pool.NodeCount
+	switch {
+	case c.phase == ClusterPhasePending:
+		return nullable.NewNullNullable[hyperbolic.KubernetesNodePoolScaleState]()
+	case c.blocked():
+		err = state.FromNodePoolScaleBlocked(hyperbolic.NodePoolScaleBlocked{Kind: hyperbolic.NodePoolScaleBlockedKindBlocked, From: c.settled, To: to, Reason: capacityReason, Capacity: true})
+	case c.scalingUp():
+		err = state.FromNodePoolScalingUp(hyperbolic.NodePoolScalingUp{Kind: hyperbolic.NodePoolScalingUpKindScalingUp, From: c.settled, To: to, Available: c.settled, Joining: to - c.settled})
+	case c.scaling():
+		err = state.FromNodePoolScalingDown(hyperbolic.NodePoolScalingDown{Kind: hyperbolic.NodePoolScalingDownKindScalingDown, From: c.settled, To: to})
+	default:
+		err = state.FromNodePoolScaleSettled(hyperbolic.NodePoolScaleSettled{Kind: hyperbolic.NodePoolScaleSettledKindSettled, Nodes: to})
+	}
+	if err != nil {
+		panic(fmt.Sprintf("hyperbolictest: encode scale state: %v", err))
+	}
+	return nullable.NewNullableWithValue(state)
+}
+
+// readyCount parses a "<ready>/<desired>" counter the fake wrote.
+func readyCount(s string) hyperbolic.KubernetesClusterNodeCounts {
+	var n hyperbolic.KubernetesClusterNodeCounts
+	_, _ = fmt.Sscanf(s, "%d/%d", &n.Ready, &n.Desired)
+	return n
+}
+
+// kubeconfig is a per-cluster sign-in kubeconfig shaped like the API's for a
+// cluster with SSO sign-in. It points at a host that does not resolve. As the
+// API's, its SSO client id names the account namespace.
+func (c *kubeCluster) kubeconfig() string {
+	return fmt.Sprintf(`apiVersion: v1
+kind: Config
+current-context: %[1]s
+clusters:
+  - name: %[1]s
+    cluster:
+      server: https://%[2]s
+      certificate-authority-data: %[3]s
+contexts:
+  - name: %[1]s
+    context:
+      cluster: %[1]s
+      user: hyperbolic-sso
+users:
+  - name: hyperbolic-sso
+    user:
+      exec:
+        apiVersion: client.authentication.k8s.io/v1beta1
+        command: kubectl
+        args:
+          - oidc-login
+          - get-token
+          - --oidc-issuer-url=https://oidc.hyperbolictest.example
+          - --oidc-client-id=hyperbolic-gkc:%[4]s/%[1]s
+          - --oidc-pkce-method=S256
+          - --listen-address=127.0.0.1:0
+        interactiveMode: IfAvailable
+`, c.name, c.endpoint(), *c.status().CertificateAuthorityData, clusterNamespace)
+}
+
+// validName checks a name against the API's DNS label rule.
+func validName(w http.ResponseWriter, field, name string) bool {
+	if len(name) == 0 || len(name) > 63 || !dnsLabel.MatchString(name) {
+		writeError(w, http.StatusBadRequest, "BAD_REQUEST",
+			field+": lowercase alphanumerics and hyphens, at most 63; must start and end alphanumeric")
+		return false
+	}
+	return true
+}
+
+func writeClusterNotFound(w http.ResponseWriter) {
+	writeError(w, http.StatusNotFound, hyperbolic.CodeNotFound, "Not found")
+}
+
+// decodeBody decodes a request body, answering 400 when it can't.
+func decodeBody(w http.ResponseWriter, r *http.Request, v any) bool {
+	if err := json.NewDecoder(r.Body).Decode(v); err != nil {
+		writeError(w, http.StatusBadRequest, "BAD_REQUEST", err.Error())
+		return false
+	}
+	return true
+}
+
+func (a *api) ListKubernetesGPUOffers(w http.ResponseWriter, r *http.Request) {
+	if !a.authorized(w, r) {
+		return
+	}
+	a.s.mu.Lock()
+	offers := slices.Clone(a.s.kube.offers)
+	a.s.mu.Unlock()
+	// Cheapest first, as the API lists them.
+	slices.SortStableFunc(offers, func(x, y hyperbolic.KubernetesGPUOffer) int {
+		return cmp.Compare(x.PricePerGPUHour, y.PricePerGPUHour)
+	})
+	writeJSON(w, http.StatusOK, offers)
+}
+
+func (a *api) GetKubernetesClusterOptions(w http.ResponseWriter, r *http.Request) {
+	if !a.authorized(w, r) {
+		return
+	}
+	a.s.mu.Lock()
+	options := a.s.kube.options
+	a.s.mu.Unlock()
+	if options.KubernetesVersions.SupportedMinors == nil {
+		options.KubernetesVersions.SupportedMinors = []string{}
+	}
+	if options.AddOns == nil {
+		options.AddOns = []hyperbolic.KubernetesClusterAddOn{}
+	}
+	writeJSON(w, http.StatusOK, options)
+}
+
+// ListKubernetesClusters lists the clusters not gone yet, terminating ones
+// included, oldest first. It does not move them along.
+func (a *api) ListKubernetesClusters(w http.ResponseWriter, r *http.Request) {
+	if !a.authorized(w, r) {
+		return
+	}
+	a.s.mu.Lock()
+	defer a.s.mu.Unlock()
+	out := make([]hyperbolic.KubernetesClusterSummary, 0, len(a.s.kube.order))
+	for _, name := range a.s.kube.order {
+		out = append(out, a.s.kube.clusters[name].summary())
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// CreateKubernetesCluster launches a cluster the way the API does: the
+// request is keyed by requestId before anything else is checked, so a replay
+// with the same body answers with the same cluster and one with another body
+// is a 409 CONFLICT. A new launch is checked against the cluster options,
+// the GPU offers (by GPU type and, when it names one, region) and the
+// balance, and answers Pending.
+func (a *api) CreateKubernetesCluster(w http.ResponseWriter, r *http.Request) {
+	if !a.authorized(w, r) {
+		return
+	}
+	var body bytes.Buffer
+	if _, err := body.ReadFrom(r.Body); err != nil {
+		writeError(w, http.StatusBadRequest, "BAD_REQUEST", err.Error())
+		return
+	}
+	var req hyperbolic.CreateKubernetesClusterParams
+	var present struct {
+		RequestID *string `json:"requestId"`
+	}
+	if err := json.Unmarshal(body.Bytes(), &req); err != nil {
+		writeError(w, http.StatusBadRequest, "BAD_REQUEST", err.Error())
+		return
+	}
+	if err := json.Unmarshal(body.Bytes(), &present); err != nil || present.RequestID == nil {
+		writeError(w, http.StatusBadRequest, "BAD_REQUEST", "requestId: a UUID is required")
+		return
+	}
+	if !validateCreate(w, &req) {
+		return
+	}
+	// The body with defaults applied, unknown fields dropped, is what a
+	// replay must match.
+	canonical, err := json.Marshal(req)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "INTERNAL_SERVER_ERROR", err.Error())
+		return
+	}
+
+	a.s.mu.Lock()
+	defer a.s.mu.Unlock()
+	k := &a.s.kube
+	if prev, ok := k.requests[req.RequestID.String()]; ok {
+		switch {
+		case !bytes.Equal(prev.request, canonical):
+			writeError(w, http.StatusConflict, "CONFLICT", "This launch id was already used for a different cluster. Start a new launch.")
+		case prev.terminating():
+			writeError(w, http.StatusConflict, "CONFLICT", "This launch was cancelled. Start a new one.")
+		default:
+			writeJSON(w, http.StatusOK, prev.object())
+		}
+		return
+	}
+
+	if msg := kubernetesVersionProblem(req.KubernetesVersion, k.options.KubernetesVersions); msg != "" {
+		writeError(w, http.StatusBadRequest, "BAD_REQUEST", msg)
+		return
+	}
+	// An unknown type, a GPU class name, or a region without the type all
+	// find no offer.
+	offer, ok := k.offerLocked(req.Pool.GPU.Type, req.Pool.GPU.Count, req.Pool.Region)
+	if !ok {
+		writeError(w, http.StatusBadRequest, "BAD_REQUEST", "That GPU configuration is not available right now. Pick another from the catalog.")
+		return
+	}
+	if a.s.balance.BalanceCents+a.s.balance.MaxOverdraftCents < costPerHourCents(offer, req.Pool.GPU.Count, req.Pool.NodeCount) {
+		writeError(w, http.StatusBadRequest, hyperbolic.CodeInsufficientBalance, "balance does not cover one hour")
+		return
+	}
+
+	now := time.Now().UTC().Truncate(time.Second)
+	c := &kubeCluster{
+		name:          fmt.Sprintf("fake-cluster-%d", k.nextID),
+		request:       canonical,
+		createdAt:     now,
+		displayName:   req.Name,
+		version:       defaultKubernetesVersion,
+		localDisk:     "none",
+		generation:    1,
+		phase:         ClusterPhasePending,
+		readyAfter:    k.readyAfter,
+		teardownAfter: k.teardownAfter,
+		pool: hyperbolic.KubernetesClusterNodePoolSpec{
+			Name:      fmt.Sprintf("fake-pool-%d", k.nextID+1),
+			NodeCount: req.Pool.NodeCount,
+			GPU:       hyperbolic.KubernetesClusterNodePoolGPU{Type: hyperbolic.Ptr(offer.CanonicalGPUType), Count: req.Pool.GPU.Count},
+			// The quoted region is pinned, so the pool is placed where it
+			// was priced.
+			Region: hyperbolic.Ptr(offer.Region),
+		},
+		settled: req.Pool.NodeCount,
+	}
+	k.nextID += 2
+	if d := k.options.KubernetesVersions.Default; d != nil {
+		c.version = *d
+	}
+	if req.KubernetesVersion != nil {
+		c.version = *req.KubernetesVersion
+	}
+	if req.LocalDisk != nil {
+		c.localDisk = string(*req.LocalDisk)
+	}
+	if req.AddOns != nil && len(*req.AddOns) > 0 {
+		c.addOns = slices.Clone(*req.AddOns)
+	}
+	k.clusters[c.name] = c
+	k.order = append(k.order, c.name)
+	k.requests[req.RequestID.String()] = c
+	writeJSON(w, http.StatusOK, c.object())
+}
+
+// validateCreate checks a create body the way the API's schema does, and
+// applies its defaults.
+func validateCreate(w http.ResponseWriter, req *hyperbolic.CreateKubernetesClusterParams) bool {
+	if !validName(w, "name", req.Name) || !validName(w, "pool.name", req.Pool.Name) {
+		return false
+	}
+	bad := func(msg string) bool {
+		writeError(w, http.StatusBadRequest, "BAD_REQUEST", msg)
+		return false
+	}
+	switch {
+	case req.Pool.NodeCount < 1 || req.Pool.NodeCount > 64:
+		return bad("pool.nodeCount must be between 1 and 64")
+	case req.Pool.GPU.Type == "":
+		return bad("pool.gpu.type is required")
+	case req.Pool.Region != nil && *req.Pool.Region == "":
+		return bad("pool.region must not be empty; omit it for the cheapest offer")
+	case req.Pool.GPU.Count < 1 || req.Pool.GPU.Count > 8:
+		return bad("pool.gpu.count must be between 1 and 8")
+	case req.ControlPlaneReplicas != nil && *req.ControlPlaneReplicas != hyperbolic.CreateKubernetesClusterParamsControlPlaneReplicasN3:
+		return bad("controlPlaneReplicas must be 3")
+	case req.LocalDisk != nil && !req.LocalDisk.Valid():
+		return bad("localDisk must be none, ephemeral or topolvm")
+	case req.UsageIntent != nil && !req.UsageIntent.Valid():
+		return bad("usageIntent must be training, finetune, inference, notebook or custom")
+	}
+	if req.ControlPlaneReplicas == nil {
+		req.ControlPlaneReplicas = hyperbolic.Ptr(hyperbolic.CreateKubernetesClusterParamsControlPlaneReplicasN3)
+	}
+	return true
+}
+
+// GetKubernetesCluster reads a cluster, which is what moves it along: its
+// bring-up advances, a node-group change settles, and a deleted cluster's
+// teardown finishes after SetClusterTeardownAfter reads.
+func (a *api) GetKubernetesCluster(w http.ResponseWriter, r *http.Request, params hyperbolic.GetKubernetesClusterParams) {
+	if !a.authorized(w, r) || !validName(w, "name", params.Name) {
+		return
+	}
+	a.s.mu.Lock()
+	defer a.s.mu.Unlock()
+	c, ok := a.s.kube.clusters[params.Name]
+	if !ok {
+		writeClusterNotFound(w)
+		return
+	}
+	if c.terminating() {
+		c.deleteReads++
+		if c.teardownAfter > 0 && c.deleteReads >= c.teardownAfter {
+			a.s.kube.removeLocked(c.name)
+			writeClusterNotFound(w)
+			return
+		}
+	} else {
+		c.observe(time.Now().UTC().Truncate(time.Second))
+	}
+	writeJSON(w, http.StatusOK, c.withOwner())
+}
+
+// GetKubernetesKubeconfig answers with a kubeconfig once the control plane
+// is up, and with a null one before.
+func (a *api) GetKubernetesKubeconfig(w http.ResponseWriter, r *http.Request, params hyperbolic.GetKubernetesKubeconfigParams) {
+	if !a.authorized(w, r) || !validName(w, "name", params.Name) {
+		return
+	}
+	a.s.mu.Lock()
+	defer a.s.mu.Unlock()
+	c, ok := a.s.kube.clusters[params.Name]
+	if !ok {
+		writeClusterNotFound(w)
+		return
+	}
+	if c.noSSO {
+		writeError(w, http.StatusPreconditionFailed, hyperbolic.CodePreconditionFailed,
+			"This cluster has no SSO sign-in, so it has no downloadable kubeconfig.")
+		return
+	}
+	out := hyperbolic.KubernetesClusterKubeconfig{Kubeconfig: nullable.NewNullNullable[string]()}
+	if c.controlPlaneUp() {
+		out.Kubeconfig = nullable.NewNullableWithValue(c.kubeconfig())
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// DeleteKubernetesCluster marks a cluster terminating. Deleting it again
+// while it is succeeds again.
+func (a *api) DeleteKubernetesCluster(w http.ResponseWriter, r *http.Request) {
+	if !a.authorized(w, r) {
+		return
+	}
+	var req hyperbolic.DeleteKubernetesClusterParams
+	if !decodeBody(w, r, &req) || !validName(w, "name", req.Name) {
+		return
+	}
+	a.s.mu.Lock()
+	defer a.s.mu.Unlock()
+	c, ok := a.s.kube.clusters[req.Name]
+	if !ok {
+		writeClusterNotFound(w)
+		return
+	}
+	if !c.terminating() {
+		c.deletedAt = time.Now().UTC().Truncate(time.Second)
+	}
+	writeJSON(w, http.StatusOK, hyperbolic.DeleteKubernetesClusterResponse{CleanupPending: false})
+}
+
+// RenameKubernetesCluster sets the display name annotation. An empty name
+// clears it. The cluster's identifier never changes.
+func (a *api) RenameKubernetesCluster(w http.ResponseWriter, r *http.Request) {
+	if !a.authorized(w, r) {
+		return
+	}
+	var req hyperbolic.RenameKubernetesClusterParams
+	if !decodeBody(w, r, &req) || !validName(w, "name", req.Name) {
+		return
+	}
+	displayName := strings.TrimSpace(req.DisplayName)
+	if len(displayName) > 63 {
+		writeError(w, http.StatusBadRequest, "BAD_REQUEST", "displayName: at most 63 characters")
+		return
+	}
+	a.s.mu.Lock()
+	defer a.s.mu.Unlock()
+	c, ok := a.s.kube.clusters[req.Name]
+	if !ok {
+		writeClusterNotFound(w)
+		return
+	}
+	c.displayName = displayName
+	writeJSON(w, http.StatusOK, c.object())
+}
+
+// ScaleKubernetesNodePool changes the node group's size, with the API's
+// checks in its order: the group must exist, be at nodeCount or
+// expectedNodeCount (else 409 CONFLICT, "The rental changed"), a cancel must
+// withdraw a scale-up waiting for capacity to a lower count (else 409
+// CONFLICT, so a retried cancel fails), and the cluster must have been
+// Running and not be terminating (else 400). A scale-up is refused with 409
+// CONFLICT while an earlier one has not settled, and is priced against the
+// GPU offers and the balance. The change settles on the next GetCluster read
+// unless it waits for capacity (see SetClusterCapacity).
+func (a *api) ScaleKubernetesNodePool(w http.ResponseWriter, r *http.Request) {
+	if !a.authorized(w, r) {
+		return
+	}
+	var req hyperbolic.ScaleKubernetesNodePoolParams
+	if !decodeBody(w, r, &req) || !validName(w, "name", req.Name) || !validName(w, "poolName", req.PoolName) {
+		return
+	}
+	if req.NodeCount < 1 || req.NodeCount > 64 {
+		writeError(w, http.StatusBadRequest, "BAD_REQUEST", "nodeCount must be between 1 and 64")
+		return
+	}
+	a.s.mu.Lock()
+	defer a.s.mu.Unlock()
+	c, ok := a.s.kube.clusters[req.Name]
+	if !ok {
+		writeClusterNotFound(w)
+		return
+	}
+	if c.pool.Name != req.PoolName {
+		writeError(w, http.StatusNotFound, hyperbolic.CodeNotFound, "No such node group on this cluster.")
+		return
+	}
+	current := c.pool.NodeCount
+	if current != req.NodeCount && current != req.ExpectedNodeCount {
+		writeError(w, http.StatusConflict, hyperbolic.CodeConflict, "The rental changed. Try again.")
+		return
+	}
+	// Only a blocked, unchanged scale-up can be taken back.
+	withdrawable := c.blocked() && req.NodeCount < current
+	if req.Cancel != nil && *req.Cancel && !withdrawable {
+		writeError(w, http.StatusConflict, hyperbolic.CodeConflict, "The rental changed. Try again.")
+		return
+	}
+	if !c.started || c.terminating() {
+		writeError(w, http.StatusBadRequest, "BAD_REQUEST", "This node group can be scaled once the cluster is running.")
+		return
+	}
+	if req.NodeCount == current {
+		writeJSON(w, http.StatusOK, scaleResponse(c, false))
+		return
+	}
+	if req.NodeCount > current {
+		if current > c.settled {
+			writeError(w, http.StatusConflict, "CONFLICT", "This node group is still adding nodes. Wait for them to join, or remove nodes, before adding more.")
+			return
+		}
+		offer, ok := a.s.kube.offerLocked(*c.pool.GPU.Type, c.pool.GPU.Count, c.pool.Region)
+		if !ok {
+			writeError(w, http.StatusBadRequest, "BAD_REQUEST", "That GPU configuration is not available right now, so the group can't grow.")
+			return
+		}
+		if a.s.balance.BalanceCents+a.s.balance.MaxOverdraftCents < costPerHourCents(offer, c.pool.GPU.Count, req.NodeCount-current) {
+			writeError(w, http.StatusBadRequest, hyperbolic.CodeInsufficientBalance, "balance does not cover one hour")
+			return
+		}
+	}
+	c.pool.NodeCount = req.NodeCount
+	c.generation++
+	writeJSON(w, http.StatusOK, scaleResponse(c, true))
+}
+
+func scaleResponse(c *kubeCluster, resized bool) hyperbolic.ScaleKubernetesNodePoolResponse {
+	return hyperbolic.ScaleKubernetesNodePoolResponse{Metadata: c.metadata(), Spec: c.spec(), Status: c.status(), Resized: resized}
+}
+
+var kubernetesVersionPattern = regexp.MustCompile(`^v?(\d+)\.(\d+)(?:\.\d+)?$`)
+
+// kubernetesVersionProblem mirrors the API's create-time check: a version must
+// be well formed, and its minor listed in supportedMinors when that lists any.
+// It returns the API's message, or "" when the version is acceptable or
+// absent.
+func kubernetesVersionProblem(version *string, versions hyperbolic.KubernetesVersions) string {
+	if version == nil {
+		return ""
+	}
+	m := kubernetesVersionPattern.FindStringSubmatch(*version)
+	if m == nil {
+		return fmt.Sprintf("%q is not a Kubernetes version. Use the form v1.35.12, or omit it for the default.", *version)
+	}
+	if len(versions.SupportedMinors) == 0 {
+		return ""
+	}
+	minor := m[1] + "." + m[2]
+	if slices.Contains(versions.SupportedMinors, minor) {
+		return ""
+	}
+	return fmt.Sprintf("Kubernetes %s is not supported. Supported: %s.", minor, strings.Join(versions.SupportedMinors, ", "))
+}

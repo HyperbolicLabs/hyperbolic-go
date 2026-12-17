@@ -42,6 +42,17 @@ const (
 	CodeRentalNotFound               = "RENTAL_NOT_FOUND"
 	CodeAlreadyTerminated            = "ALREADY_TERMINATED"
 	CodeNotFound                     = "NOT_FOUND"
+	// CodeConflict is returned with status 409 when a request clashes with
+	// the current state: a Kubernetes node-group resize whose
+	// expectedNodeCount is stale ("The rental changed. Try again.": read the
+	// cluster again before retrying), a second increase while one is in
+	// flight, or a create replayed with the same requestId and a different
+	// body. The message tells them apart; the API exposes no finer code.
+	CodeConflict = "CONFLICT"
+	// CodePreconditionFailed is returned (status 412) for the kubeconfig of a
+	// cluster without SSO sign-in: the API hands out only SSO kubeconfigs,
+	// never the cluster's administrator credential.
+	CodePreconditionFailed = "PRECONDITION_FAILED"
 	// The SSH key codes are documented by the spec. Saving a key the account
 	// already has, with the same type and body, returns
 	// SSH_PUBLIC_KEY_ALREADY_EXISTS. For deleting a key that a live rental

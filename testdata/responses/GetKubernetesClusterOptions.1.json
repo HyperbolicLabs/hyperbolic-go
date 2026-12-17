@@ -1,0 +1,16 @@
+{
+  "addOns": [
+    {
+      "default": true,
+      "description": "sample",
+      "name": "sample",
+      "version": "sample"
+    }
+  ],
+  "kubernetesVersions": {
+    "default": "sample",
+    "supportedMinors": [
+      "sample"
+    ]
+  }
+}

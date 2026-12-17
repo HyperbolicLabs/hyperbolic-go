@@ -36,6 +36,33 @@ type ServerInterface interface {
 	// GetBalance Get the current user or organization account's balance
 	// (GET /v2/customer/balance)
 	GetBalance(w http.ResponseWriter, r *http.Request)
+	// ListKubernetesClusters List clusters
+	// (GET /v2/kubernetes/clusters)
+	ListKubernetesClusters(w http.ResponseWriter, r *http.Request)
+	// CreateKubernetesCluster Create a cluster
+	// (POST /v2/kubernetes/clusters)
+	CreateKubernetesCluster(w http.ResponseWriter, r *http.Request)
+	// GetKubernetesCluster Get a cluster
+	// (GET /v2/kubernetes/clusters/cluster)
+	GetKubernetesCluster(w http.ResponseWriter, r *http.Request, params hyperbolic.GetKubernetesClusterParams)
+	// DeleteKubernetesCluster Delete a cluster
+	// (POST /v2/kubernetes/clusters/delete)
+	DeleteKubernetesCluster(w http.ResponseWriter, r *http.Request)
+	// GetKubernetesKubeconfig Get a cluster's kubeconfig
+	// (GET /v2/kubernetes/clusters/kubeconfig)
+	GetKubernetesKubeconfig(w http.ResponseWriter, r *http.Request, params hyperbolic.GetKubernetesKubeconfigParams)
+	// ScaleKubernetesNodePool Scale a node group
+	// (POST /v2/kubernetes/clusters/pools/scale)
+	ScaleKubernetesNodePool(w http.ResponseWriter, r *http.Request)
+	// RenameKubernetesCluster Rename a cluster
+	// (POST /v2/kubernetes/clusters/rename)
+	RenameKubernetesCluster(w http.ResponseWriter, r *http.Request)
+	// ListKubernetesGPUOffers List cluster GPU offers
+	// (GET /v2/kubernetes/gpu-offers)
+	ListKubernetesGPUOffers(w http.ResponseWriter, r *http.Request)
+	// GetKubernetesClusterOptions Get cluster options
+	// (GET /v2/kubernetes/options)
+	GetKubernetesClusterOptions(w http.ResponseWriter, r *http.Request)
 	// GetActiveRentalSummary Get a summary of active rentals
 	// (GET /v2/on-demand/active-rental-summary)
 	GetActiveRentalSummary(w http.ResponseWriter, r *http.Request)
@@ -168,6 +195,170 @@ func (siw *ServerInterfaceWrapper) GetBalance(w http.ResponseWriter, r *http.Req
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetBalance(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListKubernetesClusters operation middleware
+func (siw *ServerInterfaceWrapper) ListKubernetesClusters(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListKubernetesClusters(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateKubernetesCluster operation middleware
+func (siw *ServerInterfaceWrapper) CreateKubernetesCluster(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateKubernetesCluster(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetKubernetesCluster operation middleware
+func (siw *ServerInterfaceWrapper) GetKubernetesCluster(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params hyperbolic.GetKubernetesClusterParams
+
+	// ------------- Required query parameter "name" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "name", r.URL.Query(), &params.Name, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "name"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "name", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetKubernetesCluster(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteKubernetesCluster operation middleware
+func (siw *ServerInterfaceWrapper) DeleteKubernetesCluster(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteKubernetesCluster(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetKubernetesKubeconfig operation middleware
+func (siw *ServerInterfaceWrapper) GetKubernetesKubeconfig(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params hyperbolic.GetKubernetesKubeconfigParams
+
+	// ------------- Required query parameter "name" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "name", r.URL.Query(), &params.Name, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "name"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "name", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetKubernetesKubeconfig(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ScaleKubernetesNodePool operation middleware
+func (siw *ServerInterfaceWrapper) ScaleKubernetesNodePool(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ScaleKubernetesNodePool(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RenameKubernetesCluster operation middleware
+func (siw *ServerInterfaceWrapper) RenameKubernetesCluster(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RenameKubernetesCluster(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListKubernetesGPUOffers operation middleware
+func (siw *ServerInterfaceWrapper) ListKubernetesGPUOffers(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListKubernetesGPUOffers(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetKubernetesClusterOptions operation middleware
+func (siw *ServerInterfaceWrapper) GetKubernetesClusterOptions(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetKubernetesClusterOptions(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1122,6 +1313,15 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v2/api-keys/list", wrapper.ListAPIKeys)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v2/customer/balance", wrapper.GetBalance)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v2/kubernetes/clusters", wrapper.ListKubernetesClusters)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/kubernetes/clusters", wrapper.CreateKubernetesCluster)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v2/kubernetes/clusters/cluster", wrapper.GetKubernetesCluster)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/kubernetes/clusters/delete", wrapper.DeleteKubernetesCluster)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v2/kubernetes/clusters/kubeconfig", wrapper.GetKubernetesKubeconfig)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/kubernetes/clusters/pools/scale", wrapper.ScaleKubernetesNodePool)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/kubernetes/clusters/rename", wrapper.RenameKubernetesCluster)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v2/kubernetes/gpu-offers", wrapper.ListKubernetesGPUOffers)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v2/kubernetes/options", wrapper.GetKubernetesClusterOptions)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v2/on-demand/active-rental-summary", wrapper.GetActiveRentalSummary)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/on-demand/convert-to-reserved", wrapper.ConvertRentalToReserved)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/on-demand/extend-reserved", wrapper.ExtendReservedRental)
