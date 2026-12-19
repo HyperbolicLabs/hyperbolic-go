@@ -71,6 +71,7 @@
         "gpuModel": "sample",
         "handover": {},
         "location": "sample",
+        "networkType": "infiniband",
         "nodes": [
           {
             "hostname": "sample",

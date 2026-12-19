@@ -52,6 +52,7 @@
           "instanceRef": "sample",
           "internalIp": "sample",
           "phase": "sample",
+          "slot": 7,
           "ssh": "sample",
           "supportsReboot": true
         }
@@ -92,6 +93,7 @@
         "gpuModel": "sample",
         "handover": {},
         "location": "sample",
+        "networkType": "ethernet",
         "nodes": [
           {
             "hostname": "sample",

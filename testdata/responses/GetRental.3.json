@@ -70,6 +70,7 @@
       "gpuModel": "sample",
       "handover": {},
       "location": "sample",
+      "networkType": "ethernet",
       "nodes": [
         {
           "hostname": "sample",
