@@ -376,12 +376,11 @@ func (s *RentalsService) Options(ctx context.Context) ([]RentalOption, error) {
 // `instances[].supportsReboot` is true. Depending on the instance, this is
 // either a warm in-place guest reset or a hard power cycle. Disk contents are
 // preserved either way; unsaved in-memory work is lost. `instanceRef` is an
-// entry of the rental's `instances[].instanceRef` (`<rentalId>-<node index>`).
-// Reports INVALID_INSTANCE_REF for an `instanceRef` outside this rental,
-// REBOOT_NOT_SUPPORTED for a rental that does not support reboot,
-// REBOOT_ALREADY_IN_PROGRESS while one is in flight, and
-// INSTANCE_NOT_READY_FOR_REBOOT when the instance is not running or has another
-// operation in progress.
+// entry of the rental's `instances[].instanceRef`. Reports INVALID_INSTANCE_REF
+// for an `instanceRef` outside this rental, REBOOT_NOT_SUPPORTED for a rental
+// that does not support reboot, REBOOT_ALREADY_IN_PROGRESS while one is in
+// flight, and INSTANCE_NOT_READY_FOR_REBOOT when the instance is not running or
+// has another operation in progress.
 //
 // It is not retried after a failure that may have reached the server. Such a
 // failure matches [ErrOutcomeUnknown]: check whether the call took effect
@@ -551,7 +550,9 @@ type AttachedStorage struct {
 
 // BareMetalOption defines model for BareMetalOption.
 type BareMetalOption struct {
-	ConnectionType   ConnectionType             `json:"connectionType"`
+	ConnectionType ConnectionType `json:"connectionType"`
+
+	// CostPerHourCents The hourly on-demand price of the whole option in US cents, covering all `gpuCount` GPUs. Divide by `gpuCount` for the price per GPU-hour.
 	CostPerHourCents float64                    `json:"costPerHourCents"`
 	Enabled          bool                       `json:"enabled"`
 	EthernetVariant  *EthernetVariant           `json:"ethernetVariant,omitempty"`
@@ -571,7 +572,7 @@ type BareMetalOption struct {
 	// SpotAvailable GPUs a new spot rental of this option can still claim, where the provider reports spot capacity.
 	SpotAvailable *int `json:"spotAvailable,omitempty"`
 
-	// SpotCostPerHourCents The hourly price of this option on the spot term, where a spot price is set for it.
+	// SpotCostPerHourCents The hourly price of the whole option on the spot term in US cents, covering all `gpuCount` GPUs, where a spot price is set for it.
 	SpotCostPerHourCents *float64 `json:"spotCostPerHourCents,omitempty"`
 
 	// SpotNoticeSeconds The shortest notice a new spot rental of this option would get before an interruption.
@@ -644,7 +645,9 @@ type CreateRentalParams struct {
 	CUDAVersion *CreateRentalParamsCUDAVersion `json:"cudaVersion,omitempty"`
 
 	// CustomPorts Virtual machines only.
-	CustomPorts        *[]int   `json:"customPorts,omitempty"`
+	CustomPorts *[]int `json:"customPorts,omitempty"`
+
+	// DiscountPercentage The discount off the on-demand price, in percent: `5` means 5% off, not `0.05`. For a reserved rental, send `requestedOption.discountPercentage` from `GET /v2/on-demand/reserve-options` for your `termPeriodDays`; a value that doesn't match the current discount is a 400. Other terms ignore it.
 	DiscountPercentage *float64 `json:"discountPercentage,omitempty"`
 
 	// GPUCount GPUs to rent. Bare metal rents whole nodes, so a multiple of 8.
@@ -968,12 +971,36 @@ func (e PrivateCloudTermTermType) Valid() bool {
 
 // PrivateCluster The topology of a dedicated private cluster.
 type PrivateCluster struct {
-	GPUModel nullable.Nullable[string]  `json:"gpuModel"`
-	Handover map[string]any             `json:"handover"`
-	Location nullable.Nullable[string]  `json:"location"`
-	Nodes    []PrivateClusterNode       `json:"nodes"`
-	SSHPort  nullable.Nullable[float64] `json:"sshPort"`
-	SSHUser  string                     `json:"sshUser"`
+	GPUModel nullable.Nullable[string] `json:"gpuModel"`
+	Handover map[string]any            `json:"handover"`
+	Location nullable.Nullable[string] `json:"location"`
+
+	// NetworkType The network between the cluster's nodes. Null when it isn't recorded.
+	NetworkType nullable.Nullable[PrivateClusterNetworkType] `json:"networkType"`
+	Nodes       []PrivateClusterNode                         `json:"nodes"`
+	SSHPort     nullable.Nullable[float64]                   `json:"sshPort"`
+	SSHUser     string                                       `json:"sshUser"`
+}
+
+// PrivateClusterNetworkType defines model for PrivateCluster.NetworkType.
+type PrivateClusterNetworkType string
+
+// Defines values for PrivateClusterNetworkType.
+const (
+	PrivateClusterNetworkTypeEthernet   PrivateClusterNetworkType = "ethernet"
+	PrivateClusterNetworkTypeInfiniband PrivateClusterNetworkType = "infiniband"
+)
+
+// Valid indicates whether the value is a known member of the PrivateClusterNetworkType enum.
+func (e PrivateClusterNetworkType) Valid() bool {
+	switch e {
+	case PrivateClusterNetworkTypeEthernet:
+		return true
+	case PrivateClusterNetworkTypeInfiniband:
+		return true
+	default:
+		return false
+	}
 }
 
 // PrivateClusterNode One machine of a dedicated private cluster.
@@ -1010,6 +1037,7 @@ func (e PrivateClusterNodeRole) Valid() bool {
 
 // RebootRentalInstanceParams defines model for RebootRentalInstanceParams.
 type RebootRentalInstanceParams struct {
+	// InstanceRef An entry of the rental's `instances[].instanceRef`.
 	InstanceRef string `json:"instanceRef"`
 	RentalID    string `json:"rentalId"`
 }
@@ -1080,10 +1108,15 @@ type RentalInstance struct {
 	ActualResources *RentalInstanceResources `json:"actualResources,omitempty"`
 
 	// Hostname A DNS name that resolves to this node's SSH host, once it resolves.
-	Hostname       nullable.Nullable[string] `json:"hostname"`
-	InstanceRef    string                    `json:"instanceRef"`
-	InternalIP     nullable.Nullable[string] `json:"internalIp"`
-	Phase          string                    `json:"phase"`
+	Hostname nullable.Nullable[string] `json:"hostname"`
+
+	// InstanceRef The node's handle. A node that hasn't started billing yet is named `<rentalId>-<node index>`; once it bills, its handle becomes its stable node id. Use the value returned; don't construct it.
+	InstanceRef string                    `json:"instanceRef"`
+	InternalIP  nullable.Nullable[string] `json:"internalIp"`
+	Phase       string                    `json:"phase"`
+
+	// Slot The node's 0-based position in the rental, for display. Not an identifier: act on `instanceRef`.
+	Slot           int                       `json:"slot"`
 	SSH            nullable.Nullable[string] `json:"ssh"`
 	SupportsReboot bool                      `json:"supportsReboot"`
 }
@@ -1767,6 +1800,7 @@ type RequestReservationParams struct {
 
 // ReservationExtensionOption One term a reserved rental can be extended by.
 type ReservationExtensionOption struct {
+	// DiscountPercentage The discount off the on-demand price, in percent: `5` means 5% off, not `0.05`.
 	DiscountPercentage float64 `json:"discountPercentage"`
 
 	// NewReservedUntil Example: 2025-01-31T12:00:00.000Z
@@ -1795,12 +1829,14 @@ type ReservationRequest struct {
 // ReserveOptions defines model for ReserveOptions.
 type ReserveOptions struct {
 	Options []struct {
+		// DiscountPercentage The discount off the on-demand price, in percent: `5` means 5% off, not `0.05`.
 		DiscountPercentage float64 `json:"discountPercentage"`
 		TermPeriodDays     int     `json:"termPeriodDays"`
 	} `json:"options"`
 
 	// RequestedOption The requested `termPeriodDays` with its discount. Only present when a length is passed.
 	RequestedOption *struct {
+		// DiscountPercentage The discount off the on-demand price, in percent: `5` means 5% off, not `0.05`.
 		DiscountPercentage float64 `json:"discountPercentage"`
 		TermPeriodDays     int     `json:"termPeriodDays"`
 	} `json:"requestedOption,omitempty"`
@@ -1808,6 +1844,7 @@ type ReserveOptions struct {
 
 // ReservedConversionOption One term an on-demand rental can be converted to.
 type ReservedConversionOption struct {
+	// DiscountPercentage The discount off the on-demand price, in percent: `5` means 5% off, not `0.05`.
 	DiscountPercentage float64 `json:"discountPercentage"`
 	TermPeriodDays     int     `json:"termPeriodDays"`
 	TotalPriceCents    float64 `json:"totalPriceCents"`
@@ -2120,7 +2157,9 @@ type UpdateRentalParams struct {
 
 // VirtualMachineOption defines model for VirtualMachineOption.
 type VirtualMachineOption struct {
-	ConnectionType   ConnectionType                  `json:"connectionType"`
+	ConnectionType ConnectionType `json:"connectionType"`
+
+	// CostPerHourCents The hourly on-demand price of the whole option in US cents, covering all `gpuCount` GPUs. Divide by `gpuCount` for the price per GPU-hour.
 	CostPerHourCents float64                         `json:"costPerHourCents"`
 	Enabled          bool                            `json:"enabled"`
 	EthernetVariant  *EthernetVariant                `json:"ethernetVariant,omitempty"`
@@ -2141,7 +2180,7 @@ type VirtualMachineOption struct {
 	// SpotAvailable GPUs a new spot rental of this option can still claim, where the provider reports spot capacity.
 	SpotAvailable *int `json:"spotAvailable,omitempty"`
 
-	// SpotCostPerHourCents The hourly price of this option on the spot term, where a spot price is set for it.
+	// SpotCostPerHourCents The hourly price of the whole option on the spot term in US cents, covering all `gpuCount` GPUs, where a spot price is set for it.
 	SpotCostPerHourCents *float64 `json:"spotCostPerHourCents,omitempty"`
 
 	// SpotNoticeSeconds The shortest notice a new spot rental of this option would get before an interruption.

@@ -648,6 +648,7 @@
                   },
                   "discountPercentage": {
                     "default": 0,
+                    "description": "The discount off the on-demand price, in percent: `5` means 5% off, not `0.05`. For a reserved rental, send `requestedOption.discountPercentage` from `GET /v2/on-demand/reserve-options` for your `termPeriodDays`; a value that doesn't match the current discount is a 400. Other terms ignore it.",
                     "type": "number"
                   },
                   "convertToOnDemandOnExpiry": {
@@ -943,6 +944,7 @@
                   },
                   "discountPercentage": {
                     "default": 0,
+                    "description": "The discount off the on-demand price, in percent: `5` means 5% off, not `0.05`. For a reserved rental, send `requestedOption.discountPercentage` from `GET /v2/on-demand/reserve-options` for your `termPeriodDays`; a value that doesn't match the current discount is a 400. Other terms ignore it.",
                     "type": "number"
                   },
                   "convertToOnDemandOnExpiry": {
@@ -1672,6 +1674,7 @@
                   },
                   "discountPercentage": {
                     "default": 0,
+                    "description": "The discount off the on-demand price, in percent: `5` means 5% off, not `0.05`. For a reserved rental, send `requestedOption.discountPercentage` from `GET /v2/on-demand/reserve-options` for your `termPeriodDays`; a value that doesn't match the current discount is a 400. Other terms ignore it.",
                     "type": "number"
                   },
                   "convertToOnDemandOnExpiry": {
@@ -2678,7 +2681,8 @@
                             "type": "boolean"
                           },
                           "costPerHourCents": {
-                            "type": "number"
+                            "type": "number",
+                            "description": "The hourly on-demand price of the whole option in US cents, covering all `gpuCount` GPUs. Divide by `gpuCount` for the price per GPU-hour."
                           },
                           "region": {
                             "anyOf": [
@@ -2796,7 +2800,7 @@
                             "type": "boolean"
                           },
                           "spotCostPerHourCents": {
-                            "description": "The hourly price of this option on the spot term, where a spot price is set for it.",
+                            "description": "The hourly price of the whole option on the spot term in US cents, covering all `gpuCount` GPUs, where a spot price is set for it.",
                             "type": "number"
                           },
                           "machineType": {
@@ -2866,7 +2870,8 @@
                             "type": "boolean"
                           },
                           "costPerHourCents": {
-                            "type": "number"
+                            "type": "number",
+                            "description": "The hourly on-demand price of the whole option in US cents, covering all `gpuCount` GPUs. Divide by `gpuCount` for the price per GPU-hour."
                           },
                           "region": {
                             "anyOf": [
@@ -2984,7 +2989,7 @@
                             "type": "boolean"
                           },
                           "spotCostPerHourCents": {
-                            "description": "The hourly price of this option on the spot term, where a spot price is set for it.",
+                            "description": "The hourly price of the whole option on the spot term in US cents, covering all `gpuCount` GPUs, where a spot price is set for it.",
                             "type": "number"
                           },
                           "machineType": {
@@ -3316,7 +3321,8 @@
                             "type": "number"
                           },
                           "discountPercentage": {
-                            "type": "number"
+                            "type": "number",
+                            "description": "The discount off the on-demand price, in percent: `5` means 5% off, not `0.05`."
                           }
                         },
                         "required": [
@@ -3334,7 +3340,8 @@
                           "type": "number"
                         },
                         "discountPercentage": {
-                          "type": "number"
+                          "type": "number",
+                          "description": "The discount off the on-demand price, in percent: `5` means 5% off, not `0.05`."
                         }
                       },
                       "required": [
@@ -3476,7 +3483,7 @@
       "post": {
         "operationId": "ondemand-rebootRentalInstance",
         "summary": "Reboot a single instance within a rental",
-        "description": "Reboots one instance. Call it only for an instance whose `instances[].supportsReboot` is true. Depending on the instance, this is either a warm in-place guest reset or a hard power cycle. Disk contents are preserved either way; unsaved in-memory work is lost. `instanceRef` is an entry of the rental's `instances[].instanceRef` (`<rentalId>-<node index>`). Reports INVALID_INSTANCE_REF for an `instanceRef` outside this rental, REBOOT_NOT_SUPPORTED for a rental that does not support reboot, REBOOT_ALREADY_IN_PROGRESS while one is in flight, and INSTANCE_NOT_READY_FOR_REBOOT when the instance is not running or has another operation in progress.",
+        "description": "Reboots one instance. Call it only for an instance whose `instances[].supportsReboot` is true. Depending on the instance, this is either a warm in-place guest reset or a hard power cycle. Disk contents are preserved either way; unsaved in-memory work is lost. `instanceRef` is an entry of the rental's `instances[].instanceRef`. Reports INVALID_INSTANCE_REF for an `instanceRef` outside this rental, REBOOT_NOT_SUPPORTED for a rental that does not support reboot, REBOOT_ALREADY_IN_PROGRESS while one is in flight, and INSTANCE_NOT_READY_FOR_REBOOT when the instance is not running or has another operation in progress.",
         "tags": [
           "rentals"
         ],
@@ -3510,7 +3517,8 @@
                     ]
                   },
                   "instanceRef": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "An entry of the rental's `instances[].instanceRef`."
                   }
                 },
                 "required": [
@@ -3614,7 +3622,8 @@
                     ]
                   },
                   "instanceRef": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "An entry of the rental's `instances[].instanceRef`."
                   }
                 },
                 "required": [
@@ -7748,6 +7757,7 @@
                   },
                   "discountPercentage": {
                     "default": 0,
+                    "description": "The discount off the on-demand price, in percent: `5` means 5% off, not `0.05`. For a reserved rental, send `requestedOption.discountPercentage` from `GET /v2/on-demand/reserve-options` for your `termPeriodDays`; a value that doesn't match the current discount is a 400. Other terms ignore it.",
                     "type": "number"
                   },
                   "convertToOnDemandOnExpiry": {
@@ -8302,7 +8312,8 @@
                             "type": "boolean"
                           },
                           "costPerHourCents": {
-                            "type": "number"
+                            "type": "number",
+                            "description": "The hourly on-demand price of the whole option in US cents, covering all `gpuCount` GPUs. Divide by `gpuCount` for the price per GPU-hour."
                           },
                           "region": {
                             "anyOf": [
@@ -8420,7 +8431,7 @@
                             "type": "boolean"
                           },
                           "spotCostPerHourCents": {
-                            "description": "The hourly price of this option on the spot term, where a spot price is set for it.",
+                            "description": "The hourly price of the whole option on the spot term in US cents, covering all `gpuCount` GPUs, where a spot price is set for it.",
                             "type": "number"
                           },
                           "machineType": {
@@ -8490,7 +8501,8 @@
                             "type": "boolean"
                           },
                           "costPerHourCents": {
-                            "type": "number"
+                            "type": "number",
+                            "description": "The hourly on-demand price of the whole option in US cents, covering all `gpuCount` GPUs. Divide by `gpuCount` for the price per GPU-hour."
                           },
                           "region": {
                             "anyOf": [
@@ -8608,7 +8620,7 @@
                             "type": "boolean"
                           },
                           "spotCostPerHourCents": {
-                            "description": "The hourly price of this option on the spot term, where a spot price is set for it.",
+                            "description": "The hourly price of the whole option on the spot term in US cents, covering all `gpuCount` GPUs, where a spot price is set for it.",
                             "type": "number"
                           },
                           "machineType": {
@@ -9062,7 +9074,8 @@
                             "type": "number"
                           },
                           "discountPercentage": {
-                            "type": "number"
+                            "type": "number",
+                            "description": "The discount off the on-demand price, in percent: `5` means 5% off, not `0.05`."
                           }
                         },
                         "required": [
@@ -9080,7 +9093,8 @@
                           "type": "number"
                         },
                         "discountPercentage": {
-                          "type": "number"
+                          "type": "number",
+                          "description": "The discount off the on-demand price, in percent: `5` means 5% off, not `0.05`."
                         }
                       },
                       "required": [
@@ -10221,6 +10235,7 @@
                   },
                   "discountPercentage": {
                     "default": 0,
+                    "description": "The discount off the on-demand price, in percent: `5` means 5% off, not `0.05`. For a reserved rental, send `requestedOption.discountPercentage` from `GET /v2/on-demand/reserve-options` for your `termPeriodDays`; a value that doesn't match the current discount is a 400. Other terms ignore it.",
                     "type": "number"
                   },
                   "convertToOnDemandOnExpiry": {
@@ -11597,6 +11612,21 @@
               "type": "string"
             },
             "additionalProperties": {}
+          },
+          "networkType": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "infiniband",
+                  "ethernet"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The network between the cluster's nodes. Null when it isn't recorded."
           }
         },
         "required": [
@@ -11605,7 +11635,8 @@
           "sshUser",
           "sshPort",
           "nodes",
-          "handover"
+          "handover",
+          "networkType"
         ],
         "additionalProperties": false,
         "description": "The topology of a dedicated private cluster."
@@ -12233,7 +12264,14 @@
         "type": "object",
         "properties": {
           "instanceRef": {
-            "type": "string"
+            "type": "string",
+            "description": "The node's handle. A node that hasn't started billing yet is named `<rentalId>-<node index>`; once it bills, its handle becomes its stable node id. Use the value returned; don't construct it."
+          },
+          "slot": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "The node's 0-based position in the rental, for display. Not an identifier: act on `instanceRef`."
           },
           "phase": {
             "type": "string"
@@ -12266,6 +12304,7 @@
         },
         "required": [
           "instanceRef",
+          "slot",
           "phase",
           "ssh",
           "hostname",
@@ -14023,7 +14062,8 @@
             "type": "number"
           },
           "discountPercentage": {
-            "type": "number"
+            "type": "number",
+            "description": "The discount off the on-demand price, in percent: `5` means 5% off, not `0.05`."
           },
           "totalPriceCents": {
             "type": "number"
@@ -14078,7 +14118,8 @@
             "type": "number"
           },
           "discountPercentage": {
-            "type": "number"
+            "type": "number",
+            "description": "The discount off the on-demand price, in percent: `5` means 5% off, not `0.05`."
           },
           "totalPriceCents": {
             "type": "number"
