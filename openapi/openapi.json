@@ -648,6 +648,7 @@
                   },
                   "discountPercentage": {
                     "default": 0,
+                    "description": "The discount off the on-demand price, in percent: `5` means 5% off, not `0.05`. For a reserved rental, send `requestedOption.discountPercentage` from `GET /v2/on-demand/reserve-options` for your `termPeriodDays`; a value that doesn't match the current discount is a 400. Other terms ignore it.",
                     "type": "number"
                   },
                   "convertToOnDemandOnExpiry": {
@@ -943,6 +944,7 @@
                   },
                   "discountPercentage": {
                     "default": 0,
+                    "description": "The discount off the on-demand price, in percent: `5` means 5% off, not `0.05`. For a reserved rental, send `requestedOption.discountPercentage` from `GET /v2/on-demand/reserve-options` for your `termPeriodDays`; a value that doesn't match the current discount is a 400. Other terms ignore it.",
                     "type": "number"
                   },
                   "convertToOnDemandOnExpiry": {
@@ -1672,6 +1674,7 @@
                   },
                   "discountPercentage": {
                     "default": 0,
+                    "description": "The discount off the on-demand price, in percent: `5` means 5% off, not `0.05`. For a reserved rental, send `requestedOption.discountPercentage` from `GET /v2/on-demand/reserve-options` for your `termPeriodDays`; a value that doesn't match the current discount is a 400. Other terms ignore it.",
                     "type": "number"
                   },
                   "convertToOnDemandOnExpiry": {
@@ -2656,7 +2659,7 @@
       "get": {
         "operationId": "ondemand-getRentalOptions",
         "summary": "Get a list of rental options",
-        "description": "Get a list of rental options",
+        "description": "Get a list of rental options. For everything on offer, including what is sold out, use `GET /v2/on-demand/offered-configurations`.",
         "tags": [
           "rentals"
         ],
@@ -2678,7 +2681,8 @@
                             "type": "boolean"
                           },
                           "costPerHourCents": {
-                            "type": "number"
+                            "type": "number",
+                            "description": "The hourly on-demand price of the whole option in US cents, covering all `gpuCount` GPUs. Divide by `gpuCount` for the price per GPU-hour."
                           },
                           "region": {
                             "anyOf": [
@@ -2792,11 +2796,15 @@
                             "type": "number"
                           },
                           "spotOnly": {
-                            "description": "Whether this option can only be rented on the spot term.",
+                            "description": "Whether this option can only be rented on the spot term, or on a short reserved term if `reservedOnly`.",
+                            "type": "boolean"
+                          },
+                          "reservedOnly": {
+                            "description": "Set on an option that can't be rented on-demand because its GPUs are promised to someone from a later date. It can still be rented now on a reserved term that ends before then, with `convertToOnDemandOnExpiry` off. The option is `spotOnly` where spot is offered, and not `enabled` otherwise.",
                             "type": "boolean"
                           },
                           "spotCostPerHourCents": {
-                            "description": "The hourly price of this option on the spot term, where a spot price is set for it.",
+                            "description": "The hourly price of the whole option on the spot term in US cents, covering all `gpuCount` GPUs, where a spot price is set for it.",
                             "type": "number"
                           },
                           "machineType": {
@@ -2837,9 +2845,21 @@
                               "additionalProperties": false
                             }
                           },
+                          "saleCostPerHourCents": {
+                            "description": "The discounted hourly on-demand price of the whole option in US cents, covering all `gpuCount` GPUs, while a sale applies to it. A new on-demand rental is charged this instead of `costPerHourCents`. Reserved terms are priced from `costPerHourCents`.",
+                            "type": "number"
+                          },
+                          "spotSaleCostPerHourCents": {
+                            "description": "The discounted hourly spot price of the whole option in US cents, covering all `gpuCount` GPUs, while a sale applies to it. A new spot rental is charged this instead of `spotCostPerHourCents`.",
+                            "type": "number"
+                          },
                           "supportsSpot": {
                             "type": "boolean",
                             "description": "Whether this option can be rented on the spot (interruptible) term."
+                          },
+                          "supportsResale": {
+                            "type": "boolean",
+                            "description": "Whether a reservation of this option can be resold on spot while you aren't using it. Only reserved rentals can be resold."
                           }
                         },
                         "required": [
@@ -2855,7 +2875,8 @@
                           "connectionType",
                           "machineType",
                           "nodes",
-                          "supportsSpot"
+                          "supportsSpot",
+                          "supportsResale"
                         ],
                         "additionalProperties": false
                       },
@@ -2866,7 +2887,8 @@
                             "type": "boolean"
                           },
                           "costPerHourCents": {
-                            "type": "number"
+                            "type": "number",
+                            "description": "The hourly on-demand price of the whole option in US cents, covering all `gpuCount` GPUs. Divide by `gpuCount` for the price per GPU-hour."
                           },
                           "region": {
                             "anyOf": [
@@ -2980,11 +3002,15 @@
                             "type": "number"
                           },
                           "spotOnly": {
-                            "description": "Whether this option can only be rented on the spot term.",
+                            "description": "Whether this option can only be rented on the spot term, or on a short reserved term if `reservedOnly`.",
+                            "type": "boolean"
+                          },
+                          "reservedOnly": {
+                            "description": "Set on an option that can't be rented on-demand because its GPUs are promised to someone from a later date. It can still be rented now on a reserved term that ends before then, with `convertToOnDemandOnExpiry` off. The option is `spotOnly` where spot is offered, and not `enabled` otherwise.",
                             "type": "boolean"
                           },
                           "spotCostPerHourCents": {
-                            "description": "The hourly price of this option on the spot term, where a spot price is set for it.",
+                            "description": "The hourly price of the whole option on the spot term in US cents, covering all `gpuCount` GPUs, where a spot price is set for it.",
                             "type": "number"
                           },
                           "machineType": {
@@ -3022,9 +3048,21 @@
                               "additionalProperties": false
                             }
                           },
+                          "saleCostPerHourCents": {
+                            "description": "The discounted hourly on-demand price of the whole option in US cents, covering all `gpuCount` GPUs, while a sale applies to it. A new on-demand rental is charged this instead of `costPerHourCents`. Reserved terms are priced from `costPerHourCents`.",
+                            "type": "number"
+                          },
+                          "spotSaleCostPerHourCents": {
+                            "description": "The discounted hourly spot price of the whole option in US cents, covering all `gpuCount` GPUs, while a sale applies to it. A new spot rental is charged this instead of `spotCostPerHourCents`.",
+                            "type": "number"
+                          },
                           "supportsSpot": {
                             "type": "boolean",
                             "description": "Whether this option can be rented on the spot (interruptible) term."
+                          },
+                          "supportsResale": {
+                            "type": "boolean",
+                            "description": "Whether a reservation of this option can be resold on spot while you aren't using it. Only reserved rentals can be resold."
                           }
                         },
                         "required": [
@@ -3040,12 +3078,70 @@
                           "connectionType",
                           "machineType",
                           "nodes",
-                          "supportsSpot"
+                          "supportsSpot",
+                          "supportsResale"
                         ],
                         "additionalProperties": false
                       }
                     ],
                     "type": "object"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input data",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error.BAD_REQUEST"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error.NOT_FOUND"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error.INTERNAL_SERVER_ERROR"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/on-demand/offered-configurations": {
+      "get": {
+        "operationId": "ondemand-listOfferedConfigurations",
+        "summary": "List offered configurations",
+        "description": "List every GPU, region and network configuration on offer, including those that are sold out. For the sizes that are free to rent right now, use `GET /v2/on-demand/rental-options`.",
+        "tags": [
+          "rentals"
+        ],
+        "security": [],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OfferedConfiguration"
                   }
                 }
               }
@@ -3316,7 +3412,8 @@
                             "type": "number"
                           },
                           "discountPercentage": {
-                            "type": "number"
+                            "type": "number",
+                            "description": "The discount off the on-demand price, in percent: `5` means 5% off, not `0.05`."
                           }
                         },
                         "required": [
@@ -3334,7 +3431,8 @@
                           "type": "number"
                         },
                         "discountPercentage": {
-                          "type": "number"
+                          "type": "number",
+                          "description": "The discount off the on-demand price, in percent: `5` means 5% off, not `0.05`."
                         }
                       },
                       "required": [
@@ -3476,7 +3574,7 @@
       "post": {
         "operationId": "ondemand-rebootRentalInstance",
         "summary": "Reboot a single instance within a rental",
-        "description": "Reboots one instance. Call it only for an instance whose `instances[].supportsReboot` is true. Depending on the instance, this is either a warm in-place guest reset or a hard power cycle. Disk contents are preserved either way; unsaved in-memory work is lost. `instanceRef` is an entry of the rental's `instances[].instanceRef` (`<rentalId>-<node index>`). Reports INVALID_INSTANCE_REF for an `instanceRef` outside this rental, REBOOT_NOT_SUPPORTED for a rental that does not support reboot, REBOOT_ALREADY_IN_PROGRESS while one is in flight, and INSTANCE_NOT_READY_FOR_REBOOT when the instance is not running or has another operation in progress.",
+        "description": "Reboots one instance. Call it only for an instance whose `instances[].supportsReboot` is true. Depending on the instance, this is either a warm in-place guest reset or a hard power cycle. Disk contents are preserved either way; unsaved in-memory work is lost. `instanceRef` is an entry of the rental's `instances[].instanceRef`. Reports INVALID_INSTANCE_REF for an `instanceRef` outside this rental, REBOOT_NOT_SUPPORTED for a rental that does not support reboot, REBOOT_ALREADY_IN_PROGRESS while one is in flight, and INSTANCE_NOT_READY_FOR_REBOOT when the instance is not running or has another operation in progress.",
         "tags": [
           "rentals"
         ],
@@ -3510,7 +3608,8 @@
                     ]
                   },
                   "instanceRef": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "An entry of the rental's `instances[].instanceRef`."
                   }
                 },
                 "required": [
@@ -3614,7 +3713,8 @@
                     ]
                   },
                   "instanceRef": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "An entry of the rental's `instances[].instanceRef`."
                   }
                 },
                 "required": [
@@ -3662,6 +3762,237 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/error.FORBIDDEN"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error.INTERNAL_SERVER_ERROR"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/on-demand/rentals/scale-options": {
+      "get": {
+        "operationId": "ondemand-getRentalScaleOptions",
+        "summary": "Get a rental's scale options",
+        "description": "Whether a running rental can have nodes added or removed now, how many it can grow to, what each size costs per hour, and which nodes a scale-down can choose from. Only rentals whose `supportsScaling` is true can be resized; for any other the call is a `400 BAD_REQUEST`, or `canScale` is false. When `canScale` is false, `reason` says why, for example while the last resize is still in flight.",
+        "tags": [
+          "rentals"
+        ],
+        "security": [
+          {
+            "Authorization": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "rentalId",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The rental's `rentalId`."
+            },
+            "required": true,
+            "description": "The rental's `rentalId`."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RentalScaleOptions"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input data",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error.BAD_REQUEST"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authorization not provided",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error.UNAUTHORIZED"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient access",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error.FORBIDDEN"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error.NOT_FOUND"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error.INTERNAL_SERVER_ERROR"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/on-demand/rentals/scale": {
+      "post": {
+        "operationId": "ondemand-scaleRental",
+        "summary": "Scale a rental",
+        "description": "Add nodes to or remove nodes from a running rental. Read the scale options first and send their `currentNodes` as `expectedNodeCount`; if the rental changed since, the call fails with `409 CONFLICT` (\"The rental changed. Try again.\"): read the options again before retrying. If the rental is already at `nodeCount` and the request names no `removeNodes`, the call succeeds with `resized: false`. That makes a retry harmless only while the rental still holds the first attempt's result: if that attempt was refused and taken back (see the rental's `scaling.refused`), the same request is judged against the rental as it is now, and may ask again or be refused. Before retrying a request whose response was lost, or one that names `removeNodes`, read the options and the rental: a matching `currentNodes` doesn't prove the first attempt ran, since another request can reach the same count by removing different nodes; check the rental's `scaling` and `instances` for which nodes are going. Adding nodes is balance-checked and they bill as they start running. Removed nodes normally stop billing when the request succeeds; if their billing can't be stopped then, it stops once a reconcile sees them leaving or gone, which can be after they are deleted. If the removal is refused or finished with other nodes, an on-demand node that stayed is billed again from when its billing stopped. On a scale-down, `removeNodes` picks the nodes to delete, otherwise the newest go; it is required on any scale-down while a billed node is in `Error`, even one the newest-first default would remove (see the scale options' `slots[].phase`). Any change is a `409 CONFLICT` while the last request hasn't been taken up yet (the rental's `scaling.state` is `pending`), which usually lasts a few seconds. Adding nodes is a `400 BAD_REQUEST` while the rental as a whole isn't running, for example after a node failed: remove that node first. Otherwise nodes can be added only once the last resize has finished, with every node it added running and every node it removed gone: until then, adding nodes is a `409 CONFLICT`, so wait rather than change the request. A request is also a `409 CONFLICT` when the node count moved off `expectedNodeCount` or a chosen node is no longer one of the rental's: read the options again. These checks compare counts and refs, not the nodes behind them: an `instanceRef` names a slot, and a node added after a scale-down can reuse a removed node's ref, so a `removeNodes` read before a later resize can delete the node that took that slot. To cancel a scale-up still waiting for capacity, scale back to the count it started from, with its target as `expectedNodeCount`. Follow progress in the rental's `scaling` field (`GET /v2/on-demand/rental`). Rentals that can't be resized, and requests the rental can't take (see the scale options' `reason`), get a `400 BAD_REQUEST`. A `500 INTERNAL_SERVER_ERROR` doesn't mean nothing changed: the resize may already have been taken, so treat the outcome as unknown and read the options and the rental before retrying.",
+        "tags": [
+          "rentals"
+        ],
+        "security": [
+          {
+            "Authorization": []
+          }
+        ],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "rentalId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "The rental's `rentalId`."
+                      },
+                      {
+                        "type": "integer",
+                        "exclusiveMinimum": 0,
+                        "maximum": 9007199254740991,
+                        "deprecated": true,
+                        "description": "Deprecated. The rental's legacy numeric id; use `rentalId`."
+                      }
+                    ]
+                  },
+                  "nodeCount": {
+                    "description": "The node count to scale to.",
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 64
+                  },
+                  "expectedNodeCount": {
+                    "description": "The count you are changing from: `currentNodes` of the scale options, or the target of the scale-up you cancel. The call fails if the rental has moved off it, unless it is already at `nodeCount` and `removeNodes` is empty.",
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "removeNodes": {
+                    "description": "`instances[].instanceRef` of the nodes to delete on a scale-down: every node that goes, or none, and then the newest go.",
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "description": "An entry of the rental's `instances[].instanceRef`."
+                    }
+                  }
+                },
+                "required": [
+                  "rentalId",
+                  "nodeCount",
+                  "expectedNodeCount"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RentalScaleResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input data",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error.BAD_REQUEST"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authorization not provided",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error.UNAUTHORIZED"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient access",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error.FORBIDDEN"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error.NOT_FOUND"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error.CONFLICT"
                 }
               }
             }
@@ -5835,7 +6166,7 @@
       "get": {
         "operationId": "user-getCurrent",
         "summary": "Get the current user",
-        "description": "Get the current user",
+        "description": "Get the authenticated user and the effective personal or organization account for this credential.",
         "tags": [
           "users"
         ],
@@ -6797,7 +7128,7 @@
       "get": {
         "operationId": "user-getCurrent-legacy",
         "summary": "Get the current user",
-        "description": "**Deprecated.** This path is the pre-`/v2/` URL for `/v2/users/me` and is kept only so existing integrations keep working. It behaves identically, responds with a `Sunset` header, and stops being served on 2027-03-01. Move to `/v2/users/me`.\n\nGet the current user",
+        "description": "**Deprecated.** This path is the pre-`/v2/` URL for `/v2/users/me` and is kept only so existing integrations keep working. It behaves identically, responds with a `Sunset` header, and stops being served on 2027-03-01. Move to `/v2/users/me`.\n\nGet the authenticated user and the effective personal or organization account for this credential.",
         "tags": [
           "users"
         ],
@@ -7748,6 +8079,7 @@
                   },
                   "discountPercentage": {
                     "default": 0,
+                    "description": "The discount off the on-demand price, in percent: `5` means 5% off, not `0.05`. For a reserved rental, send `requestedOption.discountPercentage` from `GET /v2/on-demand/reserve-options` for your `termPeriodDays`; a value that doesn't match the current discount is a 400. Other terms ignore it.",
                     "type": "number"
                   },
                   "convertToOnDemandOnExpiry": {
@@ -8279,7 +8611,7 @@
       "get": {
         "operationId": "ondemand-getRentalOptions-legacy",
         "summary": "Get a list of rental options",
-        "description": "**Deprecated.** This path is the pre-`/v2/` URL for `/v2/on-demand/rental-options` and is kept only so existing integrations keep working. It behaves identically, responds with a `Sunset` header, and stops being served on 2027-03-01. Move to `/v2/on-demand/rental-options`.\n\nGet a list of rental options",
+        "description": "**Deprecated.** This path is the pre-`/v2/` URL for `/v2/on-demand/rental-options` and is kept only so existing integrations keep working. It behaves identically, responds with a `Sunset` header, and stops being served on 2027-03-01. Move to `/v2/on-demand/rental-options`.\n\nGet a list of rental options. For everything on offer, including what is sold out, use `GET /v2/on-demand/offered-configurations`.",
         "tags": [
           "rentals"
         ],
@@ -8302,7 +8634,8 @@
                             "type": "boolean"
                           },
                           "costPerHourCents": {
-                            "type": "number"
+                            "type": "number",
+                            "description": "The hourly on-demand price of the whole option in US cents, covering all `gpuCount` GPUs. Divide by `gpuCount` for the price per GPU-hour."
                           },
                           "region": {
                             "anyOf": [
@@ -8416,11 +8749,15 @@
                             "type": "number"
                           },
                           "spotOnly": {
-                            "description": "Whether this option can only be rented on the spot term.",
+                            "description": "Whether this option can only be rented on the spot term, or on a short reserved term if `reservedOnly`.",
+                            "type": "boolean"
+                          },
+                          "reservedOnly": {
+                            "description": "Set on an option that can't be rented on-demand because its GPUs are promised to someone from a later date. It can still be rented now on a reserved term that ends before then, with `convertToOnDemandOnExpiry` off. The option is `spotOnly` where spot is offered, and not `enabled` otherwise.",
                             "type": "boolean"
                           },
                           "spotCostPerHourCents": {
-                            "description": "The hourly price of this option on the spot term, where a spot price is set for it.",
+                            "description": "The hourly price of the whole option on the spot term in US cents, covering all `gpuCount` GPUs, where a spot price is set for it.",
                             "type": "number"
                           },
                           "machineType": {
@@ -8461,9 +8798,21 @@
                               "additionalProperties": false
                             }
                           },
+                          "saleCostPerHourCents": {
+                            "description": "The discounted hourly on-demand price of the whole option in US cents, covering all `gpuCount` GPUs, while a sale applies to it. A new on-demand rental is charged this instead of `costPerHourCents`. Reserved terms are priced from `costPerHourCents`.",
+                            "type": "number"
+                          },
+                          "spotSaleCostPerHourCents": {
+                            "description": "The discounted hourly spot price of the whole option in US cents, covering all `gpuCount` GPUs, while a sale applies to it. A new spot rental is charged this instead of `spotCostPerHourCents`.",
+                            "type": "number"
+                          },
                           "supportsSpot": {
                             "type": "boolean",
                             "description": "Whether this option can be rented on the spot (interruptible) term."
+                          },
+                          "supportsResale": {
+                            "type": "boolean",
+                            "description": "Whether a reservation of this option can be resold on spot while you aren't using it. Only reserved rentals can be resold."
                           }
                         },
                         "required": [
@@ -8479,7 +8828,8 @@
                           "connectionType",
                           "machineType",
                           "nodes",
-                          "supportsSpot"
+                          "supportsSpot",
+                          "supportsResale"
                         ],
                         "additionalProperties": false
                       },
@@ -8490,7 +8840,8 @@
                             "type": "boolean"
                           },
                           "costPerHourCents": {
-                            "type": "number"
+                            "type": "number",
+                            "description": "The hourly on-demand price of the whole option in US cents, covering all `gpuCount` GPUs. Divide by `gpuCount` for the price per GPU-hour."
                           },
                           "region": {
                             "anyOf": [
@@ -8604,11 +8955,15 @@
                             "type": "number"
                           },
                           "spotOnly": {
-                            "description": "Whether this option can only be rented on the spot term.",
+                            "description": "Whether this option can only be rented on the spot term, or on a short reserved term if `reservedOnly`.",
+                            "type": "boolean"
+                          },
+                          "reservedOnly": {
+                            "description": "Set on an option that can't be rented on-demand because its GPUs are promised to someone from a later date. It can still be rented now on a reserved term that ends before then, with `convertToOnDemandOnExpiry` off. The option is `spotOnly` where spot is offered, and not `enabled` otherwise.",
                             "type": "boolean"
                           },
                           "spotCostPerHourCents": {
-                            "description": "The hourly price of this option on the spot term, where a spot price is set for it.",
+                            "description": "The hourly price of the whole option on the spot term in US cents, covering all `gpuCount` GPUs, where a spot price is set for it.",
                             "type": "number"
                           },
                           "machineType": {
@@ -8646,9 +9001,21 @@
                               "additionalProperties": false
                             }
                           },
+                          "saleCostPerHourCents": {
+                            "description": "The discounted hourly on-demand price of the whole option in US cents, covering all `gpuCount` GPUs, while a sale applies to it. A new on-demand rental is charged this instead of `costPerHourCents`. Reserved terms are priced from `costPerHourCents`.",
+                            "type": "number"
+                          },
+                          "spotSaleCostPerHourCents": {
+                            "description": "The discounted hourly spot price of the whole option in US cents, covering all `gpuCount` GPUs, while a sale applies to it. A new spot rental is charged this instead of `spotCostPerHourCents`.",
+                            "type": "number"
+                          },
                           "supportsSpot": {
                             "type": "boolean",
                             "description": "Whether this option can be rented on the spot (interruptible) term."
+                          },
+                          "supportsResale": {
+                            "type": "boolean",
+                            "description": "Whether a reservation of this option can be resold on spot while you aren't using it. Only reserved rentals can be resold."
                           }
                         },
                         "required": [
@@ -8664,7 +9031,8 @@
                           "connectionType",
                           "machineType",
                           "nodes",
-                          "supportsSpot"
+                          "supportsSpot",
+                          "supportsResale"
                         ],
                         "additionalProperties": false
                       }
@@ -9062,7 +9430,8 @@
                             "type": "number"
                           },
                           "discountPercentage": {
-                            "type": "number"
+                            "type": "number",
+                            "description": "The discount off the on-demand price, in percent: `5` means 5% off, not `0.05`."
                           }
                         },
                         "required": [
@@ -9080,7 +9449,8 @@
                           "type": "number"
                         },
                         "discountPercentage": {
-                          "type": "number"
+                          "type": "number",
+                          "description": "The discount off the on-demand price, in percent: `5` means 5% off, not `0.05`."
                         }
                       },
                       "required": [
@@ -10221,6 +10591,7 @@
                   },
                   "discountPercentage": {
                     "default": 0,
+                    "description": "The discount off the on-demand price, in percent: `5` means 5% off, not `0.05`. For a reserved rental, send `requestedOption.discountPercentage` from `GET /v2/on-demand/reserve-options` for your `termPeriodDays`; a value that doesn't match the current discount is a 400. Other terms ignore it.",
                     "type": "number"
                   },
                   "convertToOnDemandOnExpiry": {
@@ -11597,6 +11968,21 @@
               "type": "string"
             },
             "additionalProperties": {}
+          },
+          "networkType": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "infiniband",
+                  "ethernet"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The network between the cluster's nodes. Null when it isn't recorded."
           }
         },
         "required": [
@@ -11605,7 +11991,8 @@
           "sshUser",
           "sshPort",
           "nodes",
-          "handover"
+          "handover",
+          "networkType"
         ],
         "additionalProperties": false,
         "description": "The topology of a dedicated private cluster."
@@ -12233,7 +12620,14 @@
         "type": "object",
         "properties": {
           "instanceRef": {
-            "type": "string"
+            "type": "string",
+            "description": "The node's handle. A node that hasn't started billing yet is named `<rentalId>-<node index>`; once it bills, its handle becomes its stable node id. Use the value returned; don't construct it."
+          },
+          "slot": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "The node's 0-based position in the rental, for display. Not an identifier: act on `instanceRef`."
           },
           "phase": {
             "type": "string"
@@ -12266,6 +12660,7 @@
         },
         "required": [
           "instanceRef",
+          "slot",
           "phase",
           "ssh",
           "hostname",
@@ -12326,15 +12721,21 @@
             "description": "Where the last resize stands. `settled` means no resize is in flight."
           },
           "to": {
-            "type": "number",
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
             "description": "The node count last requested."
           },
           "ready": {
-            "type": "number",
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
             "description": "How many of the requested nodes are delivered and running."
           },
           "settled": {
-            "type": "number",
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
             "description": "The node count the rental last settled at, which a resize in flight started from."
           },
           "removing": {
@@ -12374,33 +12775,7 @@
           "refused": {
             "anyOf": [
               {
-                "type": "object",
-                "properties": {
-                  "to": {
-                    "type": "number",
-                    "description": "The node count that was requested."
-                  },
-                  "reason": {
-                    "type": "string",
-                    "enum": [
-                      "noCapacity",
-                      "unsupported"
-                    ],
-                    "description": "Why the resize was refused."
-                  },
-                  "at": {
-                    "type": "string",
-                    "format": "date-time",
-                    "example": "2025-01-31T12:00:00.000Z",
-                    "description": "When the resize was cancelled."
-                  }
-                },
-                "required": [
-                  "to",
-                  "reason",
-                  "at"
-                ],
-                "additionalProperties": false
+                "$ref": "#/components/schemas/RentalScalingRefusal"
               },
               {
                 "type": "null"
@@ -12422,6 +12797,38 @@
         ],
         "additionalProperties": false,
         "description": "A resize of a running rental: in flight, blocked, or last settled."
+      },
+      "RentalScalingRefusal": {
+        "type": "object",
+        "properties": {
+          "to": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "The node count that was requested."
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "noCapacity",
+              "unsupported"
+            ],
+            "description": "Why the resize was refused."
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2025-01-31T12:00:00.000Z",
+            "description": "When the resize was cancelled."
+          }
+        },
+        "required": [
+          "to",
+          "reason",
+          "at"
+        ],
+        "additionalProperties": false,
+        "description": "A resize that was refused and so cancelled."
       },
       "ReservedRentalConversion": {
         "type": "object",
@@ -13986,6 +14393,122 @@
         "additionalProperties": false,
         "description": "One page of past rentals, most recently terminated first. Pass `nextCursor` back as `cursor` for the next page; it is `null` on the last page. `totalCount` is set on the first page only."
       },
+      "OfferedConfiguration": {
+        "type": "object",
+        "properties": {
+          "gpuType": {
+            "type": "string",
+            "enum": [
+              "h100",
+              "h200",
+              "b200",
+              "b300",
+              "rtx-6000-pro"
+            ]
+          },
+          "gpuFormFactor": {
+            "type": "string",
+            "enum": [
+              "sxm5",
+              "sxm6",
+              "pcie"
+            ]
+          },
+          "region": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "us-central-1",
+                  "us-central-2",
+                  "eu-north-2",
+                  "eu-west-2",
+                  "eu-north-4",
+                  "eu-north-5",
+                  "us-east-1",
+                  "us-east-2",
+                  "ca-east-3",
+                  "eu-north-6",
+                  "eu-north-7",
+                  "eu-north-8",
+                  "eu-north-9",
+                  "ca-west-1",
+                  "ca-east-1",
+                  "us-central-3",
+                  "us-southeast-1",
+                  "me-central-1",
+                  "ca-east-2",
+                  "eu-west-1",
+                  "us-southeast-2",
+                  "jp-east-1",
+                  "us-southeast-3",
+                  "eu-west-5",
+                  "eu-west-6",
+                  "jp-east-2",
+                  "us-west-1",
+                  "us-east-4",
+                  "ca-east-4",
+                  "us-east-5",
+                  "us-southeast-4",
+                  "us-central-4",
+                  "sim-1",
+                  "us-east-3"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "us-central-1",
+                  "uk-central-3",
+                  "uk-southeast-3",
+                  "eu-southwest-3",
+                  "eu-southwest-3-1",
+                  "eu-west-3",
+                  "eu-west-4"
+                ]
+              }
+            ]
+          },
+          "machineType": {
+            "type": "string",
+            "enum": [
+              "virtual-machine",
+              "bare-metal"
+            ]
+          },
+          "connectionType": {
+            "type": "string",
+            "enum": [
+              "infiniband",
+              "ethernet"
+            ]
+          },
+          "costPerGpuCentsPerHour": {
+            "type": "number",
+            "description": "The lowest list price per GPU-hour for this configuration."
+          },
+          "spotOffered": {
+            "type": "boolean",
+            "description": "Whether this configuration also sells as spot, whether or not it has spot capacity right now. Always false without an API key."
+          },
+          "supportsResale": {
+            "type": "boolean",
+            "description": "Whether a reservation of one or more full nodes of this configuration can be resold on spot while you aren't using it, whether or not any are free right now."
+          }
+        },
+        "required": [
+          "gpuType",
+          "gpuFormFactor",
+          "region",
+          "machineType",
+          "connectionType",
+          "costPerGpuCentsPerHour",
+          "spotOffered",
+          "supportsResale"
+        ],
+        "additionalProperties": false,
+        "description": "A configuration we carry and list a price for, whether or not it has free capacity right now."
+      },
       "ReservationExtensionQuote": {
         "type": "object",
         "properties": {
@@ -13996,6 +14519,12 @@
             "type": "string",
             "format": "date-time",
             "example": "2025-01-31T12:00:00.000Z"
+          },
+          "maxTermPeriodDays": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "The longest extension in days that the rental's GPUs are free for right now, up to the self-serve maximum. A longer one is refused, including any in `options`. 0 when it can't be extended at all."
           },
           "options": {
             "type": "array",
@@ -14011,6 +14540,7 @@
         "required": [
           "costPerHourCents",
           "reservedUntil",
+          "maxTermPeriodDays",
           "options"
         ],
         "additionalProperties": false,
@@ -14023,7 +14553,8 @@
             "type": "number"
           },
           "discountPercentage": {
-            "type": "number"
+            "type": "number",
+            "description": "The discount off the on-demand price, in percent: `5` means 5% off, not `0.05`."
           },
           "totalPriceCents": {
             "type": "number"
@@ -14078,7 +14609,8 @@
             "type": "number"
           },
           "discountPercentage": {
-            "type": "number"
+            "type": "number",
+            "description": "The discount off the on-demand price, in percent: `5` means 5% off, not `0.05`."
           },
           "totalPriceCents": {
             "type": "number"
@@ -14133,6 +14665,175 @@
         ],
         "additionalProperties": false,
         "description": "Confirmation that a node of a rental is rebooting."
+      },
+      "RentalScaleOptions": {
+        "type": "object",
+        "properties": {
+          "canScale": {
+            "type": "boolean",
+            "description": "Whether the rental can be resized now. Advisory: while a resize is in flight it is false, yet removing nodes, or cancelling a scale-up, is still accepted once the resize has left `pending`. It stays true while the resize is blocked by a failed node (the rental's `scaling.blockedReason` is `nodeFailed`), so that node can be removed."
+          },
+          "reason": {
+            "description": "Why it can't be resized now. Null when `canScale` is true.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "currentNodes": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "The node count last requested: send it as `expectedNodeCount`. While a resize is in flight, it is that resize's target."
+          },
+          "maxNodes": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "The most nodes the rental can grow to now, from the free capacity next to it. Advisory: a larger count, up to 64, may still be accepted, and if the capacity can't be found the resize is cancelled where possible (see the rental's `scaling.refused`); otherwise it stays `blocked`, see `scaling.state` and `scaling.cancellable`."
+          },
+          "hourlyCostCents": {
+            "$ref": "#/components/schemas/RentalScaleCost"
+          },
+          "slots": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RentalScaleSlot"
+            },
+            "description": "The rental's nodes, which a scale-down can choose from."
+          }
+        },
+        "required": [
+          "canScale",
+          "reason",
+          "currentNodes",
+          "maxNodes",
+          "hourlyCostCents",
+          "slots"
+        ],
+        "additionalProperties": false,
+        "description": "Whether a rental can be resized now, how far, at what hourly price, and which nodes can go."
+      },
+      "RentalScaleCost": {
+        "type": "object",
+        "properties": {
+          "current": {
+            "type": "number",
+            "description": "What the rental costs per hour now, in cents."
+          },
+          "byNodeCount": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "number"
+            },
+            "description": "What the rental would cost per hour, in cents, keyed by node count from 1."
+          }
+        },
+        "required": [
+          "current",
+          "byNodeCount"
+        ],
+        "additionalProperties": false,
+        "description": "Hourly prices at the rental's current rate."
+      },
+      "RentalScaleSlot": {
+        "type": "object",
+        "properties": {
+          "instanceRef": {
+            "type": "string",
+            "description": "The node's `instances[].instanceRef`, the value `removeNodes` takes."
+          },
+          "slot": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "The node's 0-based position, as `instances[].slot`."
+          },
+          "ip": {
+            "description": "The node's internal IP address, once it has one.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "phase": {
+            "type": "string",
+            "examples": [
+              "Pending",
+              "Running",
+              "Error"
+            ]
+          }
+        },
+        "required": [
+          "instanceRef",
+          "slot",
+          "ip",
+          "phase"
+        ],
+        "additionalProperties": false,
+        "description": "A node of the rental that a scale-down can delete."
+      },
+      "RentalScaleResult": {
+        "type": "object",
+        "properties": {
+          "resized": {
+            "type": "boolean",
+            "description": "`false` when the rental was already at `nodeCount` and nothing changed."
+          }
+        },
+        "required": [
+          "resized"
+        ],
+        "additionalProperties": false,
+        "description": "Whether a resize was requested."
+      },
+      "error.CONFLICT": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "description": "The error message",
+            "example": "Conflict"
+          },
+          "code": {
+            "type": "string",
+            "description": "The error code",
+            "example": "CONFLICT"
+          },
+          "issues": {
+            "description": "An array of issues that were responsible for the error",
+            "example": [],
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "message": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "message"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "message",
+          "code"
+        ],
+        "additionalProperties": false,
+        "title": "Conflict error (409)",
+        "description": "The error information",
+        "example": {
+          "code": "CONFLICT",
+          "message": "Conflict",
+          "issues": []
+        }
       },
       "TerminateBareMetalRentalResponse": {
         "type": "object",
@@ -15306,6 +16007,9 @@
               "elite"
             ]
           },
+          "accountContext": {
+            "$ref": "#/components/schemas/AccountContext"
+          },
           "completedPromos": {
             "type": "array",
             "items": {
@@ -15334,11 +16038,84 @@
           "onboardedFor",
           "referralCode",
           "role",
+          "accountContext",
           "completedPromos",
           "hasPurchasedCredits"
         ],
         "additionalProperties": false,
         "description": "The authenticated user, with account state resolved."
+      },
+      "AccountContext": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/PersonalAccountContext"
+          },
+          {
+            "$ref": "#/components/schemas/OrganizationAccountContext"
+          }
+        ],
+        "description": "The effective account for the credential on this request.",
+        "type": "object",
+        "discriminator": {
+          "propertyName": "kind",
+          "mapping": {
+            "personal": "#/components/schemas/PersonalAccountContext",
+            "organization": "#/components/schemas/OrganizationAccountContext"
+          }
+        }
+      },
+      "PersonalAccountContext": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "personal"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false,
+        "description": "A request acting on the authenticated user's personal account."
+      },
+      "OrganizationAccountContext": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "organization"
+          },
+          "organization": {
+            "$ref": "#/components/schemas/AccountContextOrganization"
+          }
+        },
+        "required": [
+          "kind",
+          "organization"
+        ],
+        "additionalProperties": false,
+        "description": "A request acting on a shared organization account."
+      },
+      "AccountContextOrganization": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "name"
+        ],
+        "additionalProperties": false,
+        "description": "The organization this request acts on."
       },
       "UserMutationResponse": {
         "type": "object",
