@@ -18,6 +18,7 @@ package hyperbolic
 
 import (
 	"errors"
+	"math"
 	"math/rand/v2"
 	"net/http"
 	"time"
@@ -81,6 +82,10 @@ func (p RetryPolicy) backoff(attempt int) time.Duration {
 	}
 	d := base
 	for i := 1; i < attempt; i++ {
+		if d > math.MaxInt64/2 {
+			d = math.MaxInt64
+			break
+		}
 		d *= 2
 		if p.MaxDelay > 0 && d >= p.MaxDelay {
 			d = p.MaxDelay
