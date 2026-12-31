@@ -236,13 +236,24 @@ func (t *transport) send(ctx context.Context, cl call, payload []byte) ([]byte, 
 	}
 	defer func() { _ = resp.Body.Close() }()
 
-	data, readErr := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes))
+	data, readErr := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
+		if len(data) > maxResponseBytes {
+			data = data[:maxResponseBytes]
+		}
 		return nil, newAPIError(cl.method, cl.path, resp, data)
 	}
 	if readErr != nil {
 		// The server answered 2xx, so the call took effect, but the body was lost.
 		return nil, &transportError{method: cl.method, path: cl.path, err: readErr, mayHaveBeenSent: true}
+	}
+	if len(data) > maxResponseBytes {
+		return nil, &transportError{
+			method:          cl.method,
+			path:            cl.path,
+			err:             fmt.Errorf("response body exceeded %d bytes", maxResponseBytes),
+			mayHaveBeenSent: true,
+		}
 	}
 	return data, nil
 }
