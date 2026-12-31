@@ -338,3 +338,17 @@ func TestErrorMessages(t *testing.T) {
 		t.Errorf("APIError.Error() with issues = %q", got)
 	}
 }
+
+func TestOversizedSuccessResponseReturnsExplicitError(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(strings.Repeat("a", maxResponseBytes+1)))
+	}))
+	t.Cleanup(ts.Close)
+	c := newTestClient(t, ts.URL, WithRetryPolicy(NoRetries()))
+
+	err := c.t.do(context.Background(), call{method: http.MethodGet, path: "/v2/things", idempotent: true}, nil)
+	if err == nil || !strings.Contains(err.Error(), "exceeded") {
+		t.Fatalf("err = %v, want explicit response-size-limit error", err)
+	}
+}
